@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "Slipt",
+    "slug": "slipt",
+    "scheme": "slipt",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "description": "Slipt: Debt & Receipt Tracker — Track what you borrowed. Check it off with proof.",
+    "ios": {
+      "bundleIdentifier": "com.zerf.slipt",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.zerf.slipt",
+      "adaptiveIcon": {
+        "backgroundColor": "#0F766E"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Slipt to access your photos to attach payment receipts.",
+          "cameraPermission": "Allow Slipt to capture photos of payment receipts."
+        }
+      ]
+    ],
+    "extra": {
+      "playStoreTitle": "Slipt: Debt & Receipt Tracker"
+    }
+  }
+}

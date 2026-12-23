@@ -1,0 +1,278 @@
+import { Router, Request, Response, NextFunction } from "express";
+import { z } from "zod";
+import { HttpError, pool, toSafeCents } from "../db";
+import { createPresignedDownloadUrl } from "../storage";
+
+export const itemsRouter = Router();
+
+const statusSchema = z.enum(["open", "partial", "settled"]);
+
+const listItemsQuerySchema = z.object({
+  friend_id: z.string().uuid().optional(),
+  status: statusSchema.optional(),
+});
+
+const createItemSchema = z.object({
+  friend_id: z.string().uuid("Valid friend_id is required"),
+  title: z.string().trim().min(1, "Title is required").max(160),
+  amount_cents: z
+    .number()
+    .int("amount_cents must be an integer")
+    .positive("amount_cents must be greater than zero")
+    .max(2_000_000_000, "amount_cents exceeds supported integer range"),
+  note: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .nullable()
+    .transform((val) => (val && val.length > 0 ? val : null)),
+  currency: z
+    .string()
+    .trim()
+    .length(3)
+    .transform((val) => val.toUpperCase())
+    .default("MYR"),
+  borrowed_at: z.string().datetime().optional(),
+});
+
+interface LinkedReceiptJson {
+  receipt_id: string | null;
+  settlement_id: string;
+  allocated_cents: number;
+  settled_at: string;
+  bucket: string | null;
+  object_key: string | null;
+  original_filename: string | null;
+  mime_type: string | null;
+}
+
+interface ItemRow {
+  id: string;
+  friend_id: string;
+  friend_name: string;
+  title: string;
+  note: string | null;
+  currency: string;
+  amount_cents: number | string;
+  status: "open" | "partial" | "settled";
+  borrowed_at: Date;
+  settled_at: Date | null;
+  created_at: Date;
+  updated_at: Date;
+  allocated_cents: number | string;
+  receipts: LinkedReceiptJson[];
+}
+
+async function serializeItem(row: ItemRow, requestHost?: string) {
+  const amountCents = toSafeCents(row.amount_cents);
+  const allocatedCents = toSafeCents(row.allocated_cents);
+  const remainingCents = Math.max(amountCents - allocatedCents, 0);
+
+  const receipts = await Promise.all(
+    (row.receipts || []).map(async (entry) => ({
+      settlement_id: entry.settlement_id,
+      allocated_cents: toSafeCents(entry.allocated_cents),
+      settled_at: entry.settled_at,
+      receipt_id: entry.receipt_id,
+      bucket: entry.bucket,
+      object_key: entry.object_key,
+      original_filename: entry.original_filename,
+      mime_type: entry.mime_type,
+      preview_url:
+        entry.bucket && entry.object_key
+          ? await createPresignedDownloadUrl({
+              bucket: entry.bucket,
+              objectKey: entry.object_key,
+              requestHost,
+            })
+          : null,
+    }))
+  );
+
+  return {
+    id: row.id,
+    friend_id: row.friend_id,
+    friend_name: row.friend_name,
+    title: row.title,
+    note: row.note,
+    currency: row.currency.trim(),
+    amount_cents: amountCents,
+    allocated_cents: allocatedCents,
+    remaining_cents: remainingCents,
+    status: row.status,
+    borrowed_at: row.borrowed_at,
+    settled_at: row.settled_at,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    receipts,
+  };
+}
+
+itemsRouter.get(
+  "/",
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const filters = listItemsQuerySchema.parse(req.query);
+      const conditions: string[] = [];
+      const params: unknown[] = [];
+
+      if (filters.friend_id) {
+        params.push(filters.friend_id);
+        conditions.push(`di.friend_id = $${params.length}`);
+      }
+
+      if (filters.status) {
+        params.push(filters.status);
+        conditions.push(`di.status = $${params.length}`);
+      }
+
+      const whereClause =
+        conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+      const result = await pool.query<ItemRow>(
+        `SELECT
+           di.id,
+           di.friend_id,
+           f.name AS friend_name,
+           di.title,
+           di.note,
+           di.currency,
+           di.amount_cents,
+           di.status,
+           di.borrowed_at,
+           di.settled_at,
+           di.created_at,
+           di.updated_at,
+           COALESCE(SUM(sa.allocated_cents), 0)::int AS allocated_cents,
+           COALESCE(
+             json_agg(
+               json_build_object(
+                 'settlement_id', s.id,
+                 'allocated_cents', sa.allocated_cents,
+                 'settled_at', s.settled_at,
+                 'receipt_id', r.id,
+                 'bucket', r.bucket,
+                 'object_key', r.object_key,
+                 'original_filename', r.original_filename,
+                 'mime_type', r.mime_type
+               )
+               ORDER BY s.settled_at DESC
+             ) FILTER (WHERE sa.id IS NOT NULL),
+             '[]'::json
+           ) AS receipts
+         FROM debt_items di
+         INNER JOIN friends f ON f.id = di.friend_id
+         LEFT JOIN settlement_allocations sa ON sa.debt_item_id = di.id
+         LEFT JOIN settlements s ON s.id = sa.settlement_id
+         LEFT JOIN receipts r ON r.id = s.receipt_id
+         ${whereClause}
+         GROUP BY
+           di.id,
+           f.name,
+           di.friend_id,
+           di.title,
+           di.note,
+           di.currency,
+           di.amount_cents,
+           di.status,
+           di.borrowed_at,
+           di.settled_at,
+           di.created_at,
+           di.updated_at
+         ORDER BY
+           COALESCE(di.settled_at, di.borrowed_at) DESC,
+           di.created_at DESC`,
+        params
+      );
+
+      const requestHost = req.get("host");
+      const items = await Promise.all(
+        result.rows.map((row) => serializeItem(row, requestHost))
+      );
+      res.json({ items });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+itemsRouter.post(
+  "/",
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const payload = createItemSchema.parse(req.body);
+
+      const friendCheck = await pool.query<{ id: string; name: string }>(
+        "SELECT id, name FROM friends WHERE id = $1",
+        [payload.friend_id]
+      );
+      if (friendCheck.rows.length === 0) {
+        throw new HttpError(404, "FRIEND_NOT_FOUND", "Friend not found");
+      }
+
+      const borrowedAt = payload.borrowed_at
+        ? new Date(payload.borrowed_at)
+        : new Date();
+
+      const insertResult = await pool.query<{
+        id: string;
+        friend_id: string;
+        title: string;
+        note: string | null;
+        currency: string;
+        amount_cents: number;
+        status: "open" | "partial" | "settled";
+        borrowed_at: Date;
+        settled_at: Date | null;
+        created_at: Date;
+        updated_at: Date;
+      }>(
+        `INSERT INTO debt_items (
+           friend_id,
+           title,
+           note,
+           currency,
+           amount_cents,
+           status,
+           borrowed_at
+         )
+         VALUES ($1, $2, $3, $4, $5, 'open', $6)
+         RETURNING
+           id,
+           friend_id,
+           title,
+           note,
+           currency,
+           amount_cents,
+           status,
+           borrowed_at,
+           settled_at,
+           created_at,
+           updated_at`,
+        [
+          payload.friend_id,
+          payload.title,
+          payload.note ?? null,
+          payload.currency,
+          payload.amount_cents,
+          borrowedAt,
+        ]
+      );
+
+      const item = insertResult.rows[0];
+      res.status(201).json({
+        item: {
+          ...item,
+          currency: item.currency.trim(),
+          friend_name: friendCheck.rows[0].name,
+          allocated_cents: 0,
+          remaining_cents: toSafeCents(item.amount_cents),
+          receipts: [],
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
