@@ -2,11 +2,15 @@ import "dotenv/config";
 import cors from "cors";
 import express, { Request, Response, NextFunction } from "express";
 import { ZodError } from "zod";
+import { assertAuthConfig, requireAuth } from "./auth";
 import { HttpError, pool } from "./db";
+import { authRouter } from "./routes/auth";
 import { friendsRouter } from "./routes/friends";
 import { itemsRouter } from "./routes/items";
 import { receiptsRouter } from "./routes/receipts";
 import { settlementsRouter } from "./routes/settlements";
+
+assertAuthConfig();
 
 const app = express();
 app.use(cors());
@@ -30,10 +34,11 @@ app.get("/health", async (_req: Request, res: Response) => {
   }
 });
 
-app.use("/friends", friendsRouter);
-app.use("/items", itemsRouter);
-app.use("/receipts", receiptsRouter);
-app.use("/settlements", settlementsRouter);
+app.use("/auth", authRouter);
+app.use("/friends", requireAuth, friendsRouter);
+app.use("/items", requireAuth, itemsRouter);
+app.use("/receipts", requireAuth, receiptsRouter);
+app.use("/settlements", requireAuth, settlementsRouter);
 
 app.use((_req: Request, res: Response) => {
   res.status(404).json({

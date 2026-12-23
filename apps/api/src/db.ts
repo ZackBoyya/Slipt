@@ -7,6 +7,9 @@ const connectionString =
 
 export const pool = new Pool({
   connectionString,
+  ...(process.env.DATABASE_SSL === "true"
+    ? { ssl: { rejectUnauthorized: true } }
+    : {}),
   max: 15,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 10_000,

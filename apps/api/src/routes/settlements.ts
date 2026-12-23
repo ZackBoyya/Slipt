@@ -1,5 +1,6 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
+import { getAuthUser } from "../auth";
 import { HttpError, pool, toSafeCents } from "../db";
 import { createPresignedDownloadUrl } from "../storage";
 
@@ -56,14 +57,16 @@ settlementsRouter.get(
   "/",
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const authUser = getAuthUser(req);
       const filters = listSettlementsQuerySchema.parse(req.query);
-      const params: unknown[] = [];
-      let whereClause = "";
+      const params: unknown[] = [authUser.id];
+      const conditions: string[] = ["s.user_id = $1"];
 
       if (filters.friend_id) {
         params.push(filters.friend_id);
-        whereClause = `WHERE s.friend_id = $1`;
+        conditions.push(`s.friend_id = $${params.length}`);
       }
+      const whereClause = `WHERE ${conditions.join(" AND ")}`;
 
       const result = await pool.query<{
         id: string;
@@ -174,6 +177,7 @@ settlementsRouter.post(
   "/",
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const authUser = getAuthUser(req);
       const payload = createSettlementSchema.parse(req.body);
 
       const seenItemIds = new Set<string>();
@@ -220,15 +224,15 @@ settlementsRouter.post(
 
         if (payload.receipt_id) {
           const receiptCheck = await client.query<{ id: string }>(
-            "SELECT id FROM receipts WHERE id = $1",
-            [payload.receipt_id]
+            "SELECT id FROM receipts WHERE id = $1 AND user_id = $2",
+            [payload.receipt_id, authUser.id]
           );
           if (receiptCheck.rows.length === 0) {
             throw new HttpError(404, "RECEIPT_NOT_FOUND", "Receipt not found");
           }
           await client.query(
-            "UPDATE receipts SET uploaded_at = COALESCE(uploaded_at, NOW()) WHERE id = $1",
-            [payload.receipt_id]
+            "UPDATE receipts SET uploaded_at = COALESCE(uploaded_at, NOW()) WHERE id = $1 AND user_id = $2",
+            [payload.receipt_id, authUser.id]
           );
         }
 
@@ -236,10 +240,10 @@ settlementsRouter.post(
         const lockedResult = await client.query<LockedDebtItemRow>(
           `SELECT id, friend_id, amount_cents, currency, status
            FROM debt_items
-           WHERE id = ANY($1::uuid[])
+           WHERE id = ANY($1::uuid[]) AND user_id = $2
            ORDER BY id ASC
            FOR UPDATE`,
-          [sortedItemIds]
+          [sortedItemIds, authUser.id]
         );
 
         const itemMap = new Map<string, LockedDebtItemRow>();
@@ -355,13 +359,14 @@ settlementsRouter.post(
           created_at: Date;
         }>(
           `INSERT INTO settlements (
+             user_id,
              friend_id,
              receipt_id,
              currency,
              paid_amount_cents,
              note
            )
-           VALUES ($1, $2, $3, $4, $5)
+           VALUES ($1, $2, $3, $4, $5, $6)
            RETURNING
              id,
              friend_id,
@@ -372,6 +377,7 @@ settlementsRouter.post(
              settled_at,
              created_at`,
           [
+            authUser.id,
             resolvedFriendId,
             payload.receipt_id ?? null,
             payload.currency,

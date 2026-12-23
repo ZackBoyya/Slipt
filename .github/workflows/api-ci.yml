@@ -36,6 +36,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://slipt:slipt_test_pw@localhost:5432/slipt_db
       PORT: "4000"
+      JWT_SECRET: slipt-ci-test-jwt-secret-minimum-32-chars
       S3_ENDPOINT: http://localhost:9000
       S3_PUBLIC_ENDPOINT: http://localhost:9000
       S3_BUCKET: slipt-receipts

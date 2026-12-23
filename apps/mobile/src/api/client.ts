@@ -2,7 +2,30 @@ export const API_BASE_URL = (
   process.env.EXPO_PUBLIC_API_URL || "http://10.0.2.2:4000"
 ).replace(/\/+$/, "");
 
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  created_at: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: AuthUser;
+}
+
 export type DebtItemStatus = "open" | "partial" | "settled";
+
+let currentAccessToken: string | null = null;
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setAccessToken(token: string | null): void {
+  currentAccessToken = token;
+}
+
+export function setOnUnauthorized(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
 
 export interface Friend {
   id: string;
@@ -118,32 +141,97 @@ interface ApiErrorBody {
   message?: string;
 }
 
+export class ApiError extends Error {
+  public readonly status: number;
+  public readonly code?: string;
+
+  constructor(status: number, message: string, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 async function requestJson<T>(
   path: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  authOptions: { skipUnauthorizedCallback?: boolean } = {}
 ): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
+      ...(currentAccessToken
+        ? { Authorization: `Bearer ${currentAccessToken}` }
+        : {}),
       ...(options.headers || {}),
     },
   });
 
   if (!response.ok) {
     let message = `Request failed (${response.status})`;
+    let code: string | undefined;
     try {
       const errorBody = (await response.json()) as ApiErrorBody;
       if (errorBody.message) {
         message = errorBody.message;
       }
+      if (errorBody.error) {
+        code = errorBody.error;
+      }
     } catch {
       // Keep fallback status message when body is not JSON.
     }
-    throw new Error(message);
+    if (
+      response.status === 401 &&
+      !authOptions.skipUnauthorizedCallback &&
+      unauthorizedHandler
+    ) {
+      unauthorizedHandler();
+    }
+    throw new ApiError(response.status, message, code);
   }
 
   return (await response.json()) as T;
+}
+
+export async function registerAccount(payload: {
+  name: string;
+  email: string;
+  password: string;
+}): Promise<AuthResponse> {
+  return requestJson<AuthResponse>(
+    "/auth/register",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    { skipUnauthorizedCallback: true }
+  );
+}
+
+export async function loginAccount(payload: {
+  email: string;
+  password: string;
+}): Promise<AuthResponse> {
+  return requestJson<AuthResponse>(
+    "/auth/login",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    { skipUnauthorizedCallback: true }
+  );
+}
+
+export async function fetchCurrentUser(): Promise<AuthUser> {
+  const data = await requestJson<{ user: AuthUser }>(
+    "/auth/me",
+    {},
+    { skipUnauthorizedCallback: true }
+  );
+  return data.user;
 }
 
 export async function listFriends(): Promise<Friend[]> {

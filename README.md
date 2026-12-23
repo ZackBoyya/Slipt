@@ -105,7 +105,15 @@ npx expo start
 ## Receipt Storage (Presigned MinIO / Cloudflare R2 URLs)
 The API uses `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner` (`apps/api/src/storage.ts`) to issue short-lived AWS SigV4 presigned `PUT` upload URLs and `GET` preview URLs so the `slipt-receipts` bucket stays completely private. For local MinIO endpoints, the presigner rewrites the hostname to match the incoming `Host` header (e.g., `10.0.2.2:9000` on Android emulator or your LAN IP on a physical phone).
 
+## Authentication & Cloud Deployment (Neon + Cloudflare R2 + Render)
+- **Auth:** Email + password login (`POST /auth/register`, `POST /auth/login`, `GET /auth/me`) using Node `scrypt` password hashing and HS256 JWT tokens stored securely in `expo-secure-store` on mobile. Every friend, debt item, receipt, and settlement is isolated by `user_id`.
+- **Database:** [Neon](https://neon.tech) serverless PostgreSQL (free tier). Set `DATABASE_URL` to your Neon connection string (`?sslmode=require`).
+- **Receipt Storage:** [Cloudflare R2](https://www.cloudflare.com/developer-platform/r2/) (free 10 GB) via AWS SigV4 presigned `PUT`/`GET` URLs. Keep the `slipt-receipts` bucket private.
+- **API Hosting:** [Render](https://render.com) Blueprint (`render.yaml`) builds `apps/api/Dockerfile` directly from GitHub with `healthCheckPath: /health` and auto-generates `JWT_SECRET`.
+
 ## Manual Production Steps
-- Copy `apps/api/.env.example` and `apps/mobile/.env.example` to `.env` with strong credentials.
-- Point `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT`, `S3_REGION=auto`, `S3_ACCESS_KEY`, and `S3_SECRET_KEY` at your production MinIO or Cloudflare R2 bucket.
-- Provision Android signing credentials / EAS Build profile for package `com.zerf.slipt`.
+1. Create a **Neon** database and copy its `postgresql://...` URL.
+2. Create a private **Cloudflare R2** bucket (`slipt-receipts`) and an R2 API token (Object Read & Write).
+3. On **Render**, click **New → Blueprint**, select this GitHub repo, and fill in `DATABASE_URL`, `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT`, `S3_ACCESS_KEY`, and `S3_SECRET_KEY`.
+4. Set `EXPO_PUBLIC_API_URL=https://<your-service>.onrender.com` in `apps/mobile/.env`.
+5. Provision Android signing credentials / EAS Build profile for package `com.zerf.slipt`.

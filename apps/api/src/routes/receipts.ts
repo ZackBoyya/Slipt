@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
+import { getAuthUser } from "../auth";
 import { getDefaultBucket, HttpError, pool } from "../db";
 import {
   createPresignedDownloadUrl,
@@ -58,12 +59,12 @@ function sanitizeFilename(rawName: string): string {
   return cleaned.length > 0 ? cleaned.slice(0, 100) : "receipt.jpg";
 }
 
-function buildObjectKey(originalFilename: string): string {
+function buildObjectKey(userId: string, originalFilename: string): string {
   const now = new Date();
   const year = now.getUTCFullYear();
   const month = String(now.getUTCMonth() + 1).padStart(2, "0");
   const safeName = sanitizeFilename(originalFilename);
-  return `receipts/${year}/${month}/${crypto.randomUUID()}-${safeName}`;
+  return `receipts/${userId}/${year}/${month}/${crypto.randomUUID()}-${safeName}`;
 }
 
 async function serializeReceipt(row: ReceiptRow, requestHost?: string) {
@@ -82,6 +83,7 @@ receiptsRouter.get(
   "/",
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const authUser = getAuthUser(req);
       const requestHost = req.get("host");
       const result = await pool.query<ReceiptRow>(
         `SELECT
@@ -96,8 +98,10 @@ receiptsRouter.get(
            uploaded_at,
            created_at
          FROM receipts
+         WHERE user_id = $1
          ORDER BY created_at DESC
-         LIMIT 200`
+         LIMIT 200`,
+        [authUser.id]
       );
       const receipts = await Promise.all(
         result.rows.map((row) => serializeReceipt(row, requestHost))
@@ -113,6 +117,7 @@ receiptsRouter.get(
   "/:id",
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const authUser = getAuthUser(req);
       const receiptId = uuidSchema.parse(req.params.id);
       const result = await pool.query<ReceiptRow>(
         `SELECT
@@ -127,8 +132,8 @@ receiptsRouter.get(
            uploaded_at,
            created_at
          FROM receipts
-         WHERE id = $1`,
-        [receiptId]
+         WHERE id = $1 AND user_id = $2`,
+        [receiptId, authUser.id]
       );
       if (result.rows.length === 0) {
         throw new HttpError(404, "RECEIPT_NOT_FOUND", "Receipt not found");
@@ -145,12 +150,13 @@ receiptsRouter.post(
   "/",
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const authUser = getAuthUser(req);
       const payload = createReceiptSchema.parse(req.body);
 
       if (payload.friend_id) {
         const friendCheck = await pool.query<{ id: string }>(
-          "SELECT id FROM friends WHERE id = $1",
-          [payload.friend_id]
+          "SELECT id FROM friends WHERE id = $1 AND user_id = $2",
+          [payload.friend_id, authUser.id]
         );
         if (friendCheck.rows.length === 0) {
           throw new HttpError(404, "FRIEND_NOT_FOUND", "Friend not found");
@@ -158,10 +164,11 @@ receiptsRouter.post(
       }
 
       const bucket = getDefaultBucket();
-      const objectKey = buildObjectKey(payload.original_filename);
+      const objectKey = buildObjectKey(authUser.id, payload.original_filename);
 
       const result = await pool.query<ReceiptRow>(
         `INSERT INTO receipts (
+           user_id,
            friend_id,
            bucket,
            object_key,
@@ -170,7 +177,7 @@ receiptsRouter.post(
            size_bytes,
            sha256
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          RETURNING
            id,
            friend_id,
@@ -183,6 +190,7 @@ receiptsRouter.post(
            uploaded_at,
            created_at`,
         [
+          authUser.id,
           payload.friend_id ?? null,
           bucket,
           objectKey,

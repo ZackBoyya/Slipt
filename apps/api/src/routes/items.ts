@@ -1,5 +1,6 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
+import { getAuthUser } from "../auth";
 import { HttpError, pool, toSafeCents } from "../db";
 import { createPresignedDownloadUrl } from "../storage";
 
@@ -113,9 +114,10 @@ itemsRouter.get(
   "/",
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const authUser = getAuthUser(req);
       const filters = listItemsQuerySchema.parse(req.query);
-      const conditions: string[] = [];
-      const params: unknown[] = [];
+      const conditions: string[] = ["di.user_id = $1"];
+      const params: unknown[] = [authUser.id];
 
       if (filters.friend_id) {
         params.push(filters.friend_id);
@@ -127,8 +129,7 @@ itemsRouter.get(
         conditions.push(`di.status = $${params.length}`);
       }
 
-      const whereClause =
-        conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+      const whereClause = `WHERE ${conditions.join(" AND ")}`;
 
       const result = await pool.query<ItemRow>(
         `SELECT
@@ -201,11 +202,12 @@ itemsRouter.post(
   "/",
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const authUser = getAuthUser(req);
       const payload = createItemSchema.parse(req.body);
 
       const friendCheck = await pool.query<{ id: string; name: string }>(
-        "SELECT id, name FROM friends WHERE id = $1",
-        [payload.friend_id]
+        "SELECT id, name FROM friends WHERE id = $1 AND user_id = $2",
+        [payload.friend_id, authUser.id]
       );
       if (friendCheck.rows.length === 0) {
         throw new HttpError(404, "FRIEND_NOT_FOUND", "Friend not found");
@@ -229,6 +231,7 @@ itemsRouter.post(
         updated_at: Date;
       }>(
         `INSERT INTO debt_items (
+           user_id,
            friend_id,
            title,
            note,
@@ -237,7 +240,7 @@ itemsRouter.post(
            status,
            borrowed_at
          )
-         VALUES ($1, $2, $3, $4, $5, 'open', $6)
+         VALUES ($1, $2, $3, $4, $5, $6, 'open', $7)
          RETURNING
            id,
            friend_id,
@@ -251,6 +254,7 @@ itemsRouter.post(
            created_at,
            updated_at`,
         [
+          authUser.id,
           payload.friend_id,
           payload.title,
           payload.note ?? null,

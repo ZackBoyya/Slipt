@@ -1,5 +1,6 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
+import { getAuthUser } from "../auth";
 import { HttpError, pool, toSafeCents } from "../db";
 
 export const friendsRouter = Router();
@@ -60,6 +61,7 @@ const FRIENDS_SUMMARY_CTE = `
       )::int AS remaining_cents
     FROM debt_items di
     LEFT JOIN settlement_allocations sa ON sa.debt_item_id = di.id
+    WHERE di.user_id = $1
     GROUP BY di.id, di.friend_id, di.status, di.amount_cents
   )
   SELECT
@@ -82,12 +84,15 @@ const FRIENDS_SUMMARY_CTE = `
 
 friendsRouter.get(
   "/",
-  async (_req: Request, res: Response, next: NextFunction) => {
+  async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const authUser = getAuthUser(req);
       const result = await pool.query<FriendRow>(
         `${FRIENDS_SUMMARY_CTE}
+         WHERE f.user_id = $1
          GROUP BY f.id, f.name, f.phone, f.email, f.created_at
-         ORDER BY open_cents DESC, lower(f.name) ASC`
+         ORDER BY open_cents DESC, lower(f.name) ASC`,
+        [authUser.id]
       );
       res.json({ friends: result.rows.map(serializeFriend) });
     } catch (err) {
@@ -100,12 +105,13 @@ friendsRouter.get(
   "/:id",
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const authUser = getAuthUser(req);
       const friendId = uuidSchema.parse(req.params.id);
       const result = await pool.query<FriendRow>(
         `${FRIENDS_SUMMARY_CTE}
-         WHERE f.id = $1
+         WHERE f.user_id = $1 AND f.id = $2
          GROUP BY f.id, f.name, f.phone, f.email, f.created_at`,
-        [friendId]
+        [authUser.id, friendId]
       );
 
       if (result.rows.length === 0) {
@@ -123,6 +129,7 @@ friendsRouter.post(
   "/",
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const authUser = getAuthUser(req);
       const payload = createFriendSchema.parse(req.body);
       const result = await pool.query<{
         id: string;
@@ -131,10 +138,10 @@ friendsRouter.post(
         email: string | null;
         created_at: Date;
       }>(
-        `INSERT INTO friends (name, phone, email)
-         VALUES ($1, $2, $3)
+        `INSERT INTO friends (user_id, name, phone, email)
+         VALUES ($1, $2, $3, $4)
          RETURNING id, name, phone, email, created_at`,
-        [payload.name, payload.phone ?? null, payload.email ?? null]
+        [authUser.id, payload.name, payload.phone ?? null, payload.email ?? null]
       );
 
       const created = result.rows[0];
