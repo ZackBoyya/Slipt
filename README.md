@@ -3,7 +3,7 @@
   <h1>Slipt</h1>
   <p><strong>Slipt: Debt &amp; Receipt Tracker</strong> — <em>"Track what you borrowed. Check it off with proof."</em></p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.0.0-0F766E?style=flat-square" alt="Version 1.0.0" />
+    <img src="https://img.shields.io/badge/version-1.0.1-0F766E?style=flat-square" alt="Version 1.0.1" />
     <a href="https://github.com/ZackBoyya/Slipt/releases/latest"><img src="https://img.shields.io/github/v/release/ZackBoyya/Slipt?label=download%20APK&color=059669&style=flat-square&logo=android&logoColor=white" alt="Download Latest APK" /></a>
     <img src="https://img.shields.io/badge/android-com.zerf.slipt-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android com.zerf.slipt" />
     <img src="https://img.shields.io/badge/expo-SDK%2058-000020?style=flat-square&logo=expo&logoColor=white" alt="Expo SDK 58" />
@@ -42,7 +42,7 @@
 
 ### Download Prebuilt `.apk` (GitHub Releases)
 1. Open the [**Latest GitHub Release**](https://github.com/ZackBoyya/Slipt/releases/latest).
-2. Download **`Slipt-v1.0.0.apk`** (and optional `.sha256` checksum) from **Assets**.
+2. Download **`Slipt-v1.0.1.apk`** (or the latest `Slipt-v*.apk`, plus optional `.sha256` checksum) from **Assets**.
 3. Open the `.apk` on your Android phone (allow *"Install unknown apps"* if prompted) and sign in.
 
 ### Automated Release Builds (GitHub Actions / EAS Build)

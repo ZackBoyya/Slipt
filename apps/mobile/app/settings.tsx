@@ -4,9 +4,6 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,6 +13,7 @@ import {
 } from "react-native";
 import { changePassword } from "../src/api/client";
 import { useAuth } from "../src/auth/AuthContext";
+import { KeyboardSafeModalSheet } from "../src/components/KeyboardSafeModalSheet";
 import {
   SupportedCurrency,
   ThemeMode,
@@ -424,332 +422,277 @@ export default function SettingsScreen() {
       </ScrollView>
 
       {/* Edit Display Name Modal */}
-      <Modal
+      <KeyboardSafeModalSheet
         visible={nameModalOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setNameModalOpen(false)}
+        title="Edit Display Name"
+        onClose={() => setNameModalOpen(false)}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
+        <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+          Display Name
+        </Text>
+        <TextInput
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+          placeholder="Your name"
+          placeholderTextColor={colors.textSubtle}
+          autoCapitalize="words"
+          value={nameInput}
+          onChangeText={setNameInput}
+          autoFocus
+        />
+
+        <Pressable
+          style={[
+            styles.primaryButton,
+            { backgroundColor: colors.primary },
+            savingName && styles.btnDisabled,
+          ]}
+          disabled={savingName}
+          onPress={() => void handleSaveName()}
         >
-          <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>
-                Edit Display Name
-              </Text>
-              <Pressable onPress={() => setNameModalOpen(false)}>
-                <Ionicons name="close" size={24} color={colors.textMuted} />
-              </Pressable>
-            </View>
-
-            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-              Display Name
-            </Text>
-            <TextInput
+          {savingName ? (
+            <ActivityIndicator color={colors.onPrimary} />
+          ) : (
+            <Text
               style={[
-                styles.input,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
+                styles.primaryButtonText,
+                { color: colors.onPrimary },
               ]}
-              placeholder="Your name"
-              placeholderTextColor={colors.textSubtle}
-              autoCapitalize="words"
-              value={nameInput}
-              onChangeText={setNameInput}
-              autoFocus
-            />
-
-            <Pressable
-              style={[
-                styles.primaryButton,
-                { backgroundColor: colors.primary },
-                savingName && styles.btnDisabled,
-              ]}
-              disabled={savingName}
-              onPress={() => void handleSaveName()}
             >
-              {savingName ? (
-                <ActivityIndicator color={colors.onPrimary} />
-              ) : (
-                <Text
-                  style={[
-                    styles.primaryButtonText,
-                    { color: colors.onPrimary },
-                  ]}
-                >
-                  Save Name
-                </Text>
-              )}
-            </Pressable>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+              Save Name
+            </Text>
+          )}
+        </Pressable>
+      </KeyboardSafeModalSheet>
 
       {/* Change Password Modal */}
-      <Modal
+      <KeyboardSafeModalSheet
         visible={passwordModalOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={closePasswordModal}
+        title="Change Password"
+        onClose={closePasswordModal}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
+        <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+          Current Password
+        </Text>
+        <View
+          style={[
+            styles.passwordRow,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.border,
+            },
+          ]}
         >
-          <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>
-                Change Password
-              </Text>
-              <Pressable onPress={closePasswordModal}>
-                <Ionicons name="close" size={24} color={colors.textMuted} />
-              </Pressable>
-            </View>
+          <TextInput
+            style={[styles.passwordInput, { color: colors.text }]}
+            placeholder="Enter current password"
+            placeholderTextColor={colors.textSubtle}
+            secureTextEntry={!showCurrentPassword}
+            autoCapitalize="none"
+            value={currentPassword}
+            onChangeText={setCurrentPassword}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              showCurrentPassword
+                ? "Hide current password"
+                : "Show current password"
+            }
+            hitSlop={8}
+            style={styles.eyeBtn}
+            onPress={() => setShowCurrentPassword((prev) => !prev)}
+          >
+            <Ionicons
+              name={showCurrentPassword ? "eye-off-outline" : "eye-outline"}
+              size={20}
+              color={colors.textMuted}
+            />
+          </Pressable>
+        </View>
 
-            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-              Current Password
+        <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+          New Password (min 8 characters)
+        </Text>
+        <View
+          style={[
+            styles.passwordRow,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <TextInput
+            style={[styles.passwordInput, { color: colors.text }]}
+            placeholder="Enter new password"
+            placeholderTextColor={colors.textSubtle}
+            secureTextEntry={!showNewPassword}
+            autoCapitalize="none"
+            value={newPassword}
+            onChangeText={setNewPassword}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              showNewPassword ? "Hide new password" : "Show new password"
+            }
+            hitSlop={8}
+            style={styles.eyeBtn}
+            onPress={() => setShowNewPassword((prev) => !prev)}
+          >
+            <Ionicons
+              name={showNewPassword ? "eye-off-outline" : "eye-outline"}
+              size={20}
+              color={colors.textMuted}
+            />
+          </Pressable>
+        </View>
+
+        <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+          Confirm New Password
+        </Text>
+        <View
+          style={[
+            styles.passwordRow,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <TextInput
+            style={[styles.passwordInput, { color: colors.text }]}
+            placeholder="Re-enter new password"
+            placeholderTextColor={colors.textSubtle}
+            secureTextEntry={!showConfirmNewPassword}
+            autoCapitalize="none"
+            value={confirmNewPassword}
+            onChangeText={setConfirmNewPassword}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              showConfirmNewPassword
+                ? "Hide confirm new password"
+                : "Show confirm new password"
+            }
+            hitSlop={8}
+            style={styles.eyeBtn}
+            onPress={() => setShowConfirmNewPassword((prev) => !prev)}
+          >
+            <Ionicons
+              name={
+                showConfirmNewPassword ? "eye-off-outline" : "eye-outline"
+              }
+              size={20}
+              color={colors.textMuted}
+            />
+          </Pressable>
+        </View>
+
+        <Pressable
+          style={[
+            styles.primaryButton,
+            { backgroundColor: colors.primary },
+            savingPassword && styles.btnDisabled,
+          ]}
+          disabled={savingPassword}
+          onPress={() => void handleChangePassword()}
+        >
+          {savingPassword ? (
+            <ActivityIndicator color={colors.onPrimary} />
+          ) : (
+            <Text
+              style={[
+                styles.primaryButtonText,
+                { color: colors.onPrimary },
+              ]}
+            >
+              Update Password
             </Text>
-            <View
-              style={[
-                styles.passwordRow,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <TextInput
-                style={[styles.passwordInput, { color: colors.text }]}
-                placeholder="Enter current password"
-                placeholderTextColor={colors.textSubtle}
-                secureTextEntry={!showCurrentPassword}
-                autoCapitalize="none"
-                value={currentPassword}
-                onChangeText={setCurrentPassword}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  showCurrentPassword
-                    ? "Hide current password"
-                    : "Show current password"
-                }
-                hitSlop={8}
-                style={styles.eyeBtn}
-                onPress={() => setShowCurrentPassword((prev) => !prev)}
-              >
-                <Ionicons
-                  name={showCurrentPassword ? "eye-off-outline" : "eye-outline"}
-                  size={20}
-                  color={colors.textMuted}
-                />
-              </Pressable>
-            </View>
-
-            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-              New Password (min 8 characters)
-            </Text>
-            <View
-              style={[
-                styles.passwordRow,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <TextInput
-                style={[styles.passwordInput, { color: colors.text }]}
-                placeholder="Enter new password"
-                placeholderTextColor={colors.textSubtle}
-                secureTextEntry={!showNewPassword}
-                autoCapitalize="none"
-                value={newPassword}
-                onChangeText={setNewPassword}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  showNewPassword ? "Hide new password" : "Show new password"
-                }
-                hitSlop={8}
-                style={styles.eyeBtn}
-                onPress={() => setShowNewPassword((prev) => !prev)}
-              >
-                <Ionicons
-                  name={showNewPassword ? "eye-off-outline" : "eye-outline"}
-                  size={20}
-                  color={colors.textMuted}
-                />
-              </Pressable>
-            </View>
-
-            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-              Confirm New Password
-            </Text>
-            <View
-              style={[
-                styles.passwordRow,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <TextInput
-                style={[styles.passwordInput, { color: colors.text }]}
-                placeholder="Re-enter new password"
-                placeholderTextColor={colors.textSubtle}
-                secureTextEntry={!showConfirmNewPassword}
-                autoCapitalize="none"
-                value={confirmNewPassword}
-                onChangeText={setConfirmNewPassword}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  showConfirmNewPassword
-                    ? "Hide confirm new password"
-                    : "Show confirm new password"
-                }
-                hitSlop={8}
-                style={styles.eyeBtn}
-                onPress={() => setShowConfirmNewPassword((prev) => !prev)}
-              >
-                <Ionicons
-                  name={
-                    showConfirmNewPassword ? "eye-off-outline" : "eye-outline"
-                  }
-                  size={20}
-                  color={colors.textMuted}
-                />
-              </Pressable>
-            </View>
-
-            <Pressable
-              style={[
-                styles.primaryButton,
-                { backgroundColor: colors.primary },
-                savingPassword && styles.btnDisabled,
-              ]}
-              disabled={savingPassword}
-              onPress={() => void handleChangePassword()}
-            >
-              {savingPassword ? (
-                <ActivityIndicator color={colors.onPrimary} />
-              ) : (
-                <Text
-                  style={[
-                    styles.primaryButtonText,
-                    { color: colors.onPrimary },
-                  ]}
-                >
-                  Update Password
-                </Text>
-              )}
-            </Pressable>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+          )}
+        </Pressable>
+      </KeyboardSafeModalSheet>
 
       {/* Delete Account Modal */}
-      <Modal
+      <KeyboardSafeModalSheet
         visible={deleteModalOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => {
+        title="Delete Account"
+        titleColor={colors.danger}
+        onClose={() => {
           setShowDeletePassword(false);
           setDeleteModalOpen(false);
         }}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
+        <Text style={[styles.warningBody, { color: colors.textMuted }]}>
+          This permanently deletes your account, friends, borrowed items,
+          settlements, and stored receipt images. Enter your password to
+          confirm.
+        </Text>
+
+        <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+          Password
+        </Text>
+        <View
+          style={[
+            styles.passwordRow,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.dangerBorder,
+            },
+          ]}
         >
-          <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.danger }]}>
-                Delete Account
-              </Text>
-              <Pressable
-                onPress={() => {
-                  setShowDeletePassword(false);
-                  setDeleteModalOpen(false);
-                }}
-              >
-                <Ionicons name="close" size={24} color={colors.textMuted} />
-              </Pressable>
-            </View>
+          <TextInput
+            style={[styles.passwordInput, { color: colors.text }]}
+            placeholder="Enter password"
+            placeholderTextColor={colors.textSubtle}
+            secureTextEntry={!showDeletePassword}
+            autoCapitalize="none"
+            value={deletePassword}
+            onChangeText={setDeletePassword}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              showDeletePassword ? "Hide password" : "Show password"
+            }
+            hitSlop={8}
+            style={styles.eyeBtn}
+            onPress={() => setShowDeletePassword((prev) => !prev)}
+          >
+            <Ionicons
+              name={showDeletePassword ? "eye-off-outline" : "eye-outline"}
+              size={20}
+              color={colors.textMuted}
+            />
+          </Pressable>
+        </View>
 
-            <Text style={[styles.warningBody, { color: colors.textMuted }]}>
-              This permanently deletes your account, friends, borrowed items,
-              settlements, and stored receipt images. Enter your password to
-              confirm.
+        <Pressable
+          style={[
+            styles.primaryButton,
+            { backgroundColor: colors.danger },
+            deletingAccount && styles.btnDisabled,
+          ]}
+          disabled={deletingAccount}
+          onPress={() => void handleDeleteAccount()}
+        >
+          {deletingAccount ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.primaryButtonText}>
+              Permanently Delete Account
             </Text>
-
-            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-              Password
-            </Text>
-            <View
-              style={[
-                styles.passwordRow,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.dangerBorder,
-                },
-              ]}
-            >
-              <TextInput
-                style={[styles.passwordInput, { color: colors.text }]}
-                placeholder="Enter password"
-                placeholderTextColor={colors.textSubtle}
-                secureTextEntry={!showDeletePassword}
-                autoCapitalize="none"
-                value={deletePassword}
-                onChangeText={setDeletePassword}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  showDeletePassword ? "Hide password" : "Show password"
-                }
-                hitSlop={8}
-                style={styles.eyeBtn}
-                onPress={() => setShowDeletePassword((prev) => !prev)}
-              >
-                <Ionicons
-                  name={showDeletePassword ? "eye-off-outline" : "eye-outline"}
-                  size={20}
-                  color={colors.textMuted}
-                />
-              </Pressable>
-            </View>
-
-            <Pressable
-              style={[
-                styles.primaryButton,
-                { backgroundColor: colors.danger },
-                deletingAccount && styles.btnDisabled,
-              ]}
-              disabled={deletingAccount}
-              onPress={() => void handleDeleteAccount()}
-            >
-              {deletingAccount ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={styles.primaryButtonText}>
-                  Permanently Delete Account
-                </Text>
-              )}
-            </Pressable>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+          )}
+        </Pressable>
+      </KeyboardSafeModalSheet>
     </View>
   );
 }
@@ -857,23 +800,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 26,
   },
-  modalBackdrop: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  modalCard: {
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    padding: 20,
-    paddingBottom: 32,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-  },
-  modalTitle: { fontSize: 18, fontWeight: "800" },
   warningBody: { fontSize: 14, lineHeight: 20, marginBottom: 4 },
   primaryButton: {
     borderRadius: 12,

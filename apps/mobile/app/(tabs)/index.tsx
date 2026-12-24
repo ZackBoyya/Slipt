@@ -5,8 +5,6 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   RefreshControl,
@@ -21,6 +19,7 @@ import {
   Friend,
   listFriends,
 } from "../../src/api/client";
+import { KeyboardSafeModalSheet } from "../../src/components/KeyboardSafeModalSheet";
 import { useAppTheme } from "../../src/theme/ThemeContext";
 import { formatMyrFromCents } from "../../src/utils/currency";
 import { triggerSuccessHaptic } from "../../src/utils/haptics";
@@ -333,109 +332,92 @@ export default function FriendsScreen() {
         }
       />
 
-      <Modal
+      <KeyboardSafeModalSheet
         visible={modalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setModalVisible(false)}
+        title="Add Friend"
+        onClose={() => setModalVisible(false)}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
+        <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+          Name *
+        </Text>
+        <TextInput
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+          placeholder="e.g. Aiman"
+          placeholderTextColor={colors.textSubtle}
+          value={name}
+          onChangeText={setName}
+          autoFocus
+        />
+
+        <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+          Phone (optional)
+        </Text>
+        <TextInput
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+          placeholder="e.g. +60123456789"
+          placeholderTextColor={colors.textSubtle}
+          keyboardType="phone-pad"
+          value={phone}
+          onChangeText={setPhone}
+        />
+
+        <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+          Email (optional)
+        </Text>
+        <TextInput
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+          placeholder="e.g. aiman@example.com"
+          placeholderTextColor={colors.textSubtle}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          value={email}
+          onChangeText={setEmail}
+        />
+
+        <Pressable
+          style={[
+            styles.primaryButton,
+            { backgroundColor: colors.primary },
+            submitting && styles.buttonDisabled,
+          ]}
+          onPress={() => void handleSaveFriend()}
+          disabled={submitting}
         >
-          <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>
-                Add Friend
-              </Text>
-              <Pressable onPress={() => setModalVisible(false)}>
-                <Ionicons name="close" size={24} color={colors.textMuted} />
-              </Pressable>
-            </View>
-
-            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-              Name *
-            </Text>
-            <TextInput
+          {submitting ? (
+            <ActivityIndicator color={colors.onPrimary} />
+          ) : (
+            <Text
               style={[
-                styles.input,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
+                styles.primaryButtonText,
+                { color: colors.onPrimary },
               ]}
-              placeholder="e.g. Aiman"
-              placeholderTextColor={colors.textSubtle}
-              value={name}
-              onChangeText={setName}
-              autoFocus
-            />
-
-            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-              Phone (optional)
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-              placeholder="e.g. +60123456789"
-              placeholderTextColor={colors.textSubtle}
-              keyboardType="phone-pad"
-              value={phone}
-              onChangeText={setPhone}
-            />
-
-            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-              Email (optional)
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-              placeholder="e.g. aiman@example.com"
-              placeholderTextColor={colors.textSubtle}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              value={email}
-              onChangeText={setEmail}
-            />
-
-            <Pressable
-              style={[
-                styles.primaryButton,
-                { backgroundColor: colors.primary },
-                submitting && styles.buttonDisabled,
-              ]}
-              onPress={() => void handleSaveFriend()}
-              disabled={submitting}
             >
-              {submitting ? (
-                <ActivityIndicator color={colors.onPrimary} />
-              ) : (
-                <Text
-                  style={[
-                    styles.primaryButtonText,
-                    { color: colors.onPrimary },
-                  ]}
-                >
-                  Save Friend
-                </Text>
-              )}
-            </Pressable>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+              Save Friend
+            </Text>
+          )}
+        </Pressable>
+      </KeyboardSafeModalSheet>
     </View>
   );
 }
@@ -548,23 +530,6 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { fontSize: 16, fontWeight: "700" },
   emptyText: { fontSize: 14, textAlign: "center" },
-  modalBackdrop: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  modalCard: {
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    padding: 20,
-    paddingBottom: 30,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 14,
-  },
-  modalTitle: { fontSize: 18, fontWeight: "800" },
   inputLabel: {
     fontSize: 13,
     fontWeight: "600",

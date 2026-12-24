@@ -4,8 +4,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
-  KeyboardAvoidingView,
-  Platform,
+  LayoutChangeEvent,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,12 +19,36 @@ import {
   triggerSelectionHaptic,
   triggerSuccessHaptic,
 } from "../src/utils/haptics";
+import { computeEffectiveKeyboardInset } from "../src/utils/keyboardMath";
+import { useKeyboardInset } from "../src/utils/useKeyboardInset";
 
 type AuthMode = "login" | "register";
 
 export default function LoginScreen() {
   const { signIn, signUp } = useAuth();
   const { colors } = useAppTheme();
+  const { keyboardHeight } = useKeyboardInset(true);
+  const [layoutSize, setLayoutSize] = useState({ width: 0, height: 0 });
+  const [baselineHeight, setBaselineHeight] = useState(0);
+
+  function handleScreenLayout(event: LayoutChangeEvent) {
+    const { width, height } = event.nativeEvent.layout;
+    if (height <= 0) {
+      return;
+    }
+    const widthChanged =
+      layoutSize.width > 0 && Math.abs(width - layoutSize.width) > 1;
+    setLayoutSize({ width, height });
+    if (keyboardHeight === 0 || widthChanged || baselineHeight === 0) {
+      setBaselineHeight(height);
+    }
+  }
+
+  const effectiveKeyboardInset = computeEffectiveKeyboardInset(
+    keyboardHeight,
+    baselineHeight || layoutSize.height,
+    layoutSize.height
+  );
 
   const [mode, setMode] = useState<AuthMode>("login");
   const [name, setName] = useState("");
@@ -96,13 +119,17 @@ export default function LoginScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    <View
+      onLayout={handleScreenLayout}
       style={[styles.screen, { backgroundColor: colors.bg }]}
     >
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: 20 + effectiveKeyboardInset },
+        ]}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets={false}
       >
         <View style={styles.hero}>
           <Image
@@ -328,7 +355,7 @@ export default function LoginScreen() {
           Server: {API_BASE_URL}
         </Text>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

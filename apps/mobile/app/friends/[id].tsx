@@ -12,12 +12,8 @@ import {
   Alert,
   FlatList,
   Image,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -38,6 +34,7 @@ import {
   uploadReceiptBase64,
   uploadReceiptToTarget,
 } from "../../src/api/client";
+import { KeyboardSafeModalSheet } from "../../src/components/KeyboardSafeModalSheet";
 import {
   ReceiptProofModal,
   ReceiptProofPayload,
@@ -980,235 +977,179 @@ export default function FriendLedgerScreen() {
       ) : null}
 
       {/* Edit Friend Modal */}
-      <Modal
+      <KeyboardSafeModalSheet
         visible={editFriendOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setEditFriendOpen(false)}
+        title="Edit Friend"
+        onClose={() => setEditFriendOpen(false)}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
+        <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+          Name *
+        </Text>
+        <TextInput
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+          value={friendNameInput}
+          onChangeText={setFriendNameInput}
+        />
+
+        <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+          Phone (optional)
+        </Text>
+        <TextInput
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+          keyboardType="phone-pad"
+          value={friendPhoneInput}
+          onChangeText={setFriendPhoneInput}
+        />
+
+        <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+          Email (optional)
+        </Text>
+        <TextInput
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          value={friendEmailInput}
+          onChangeText={setFriendEmailInput}
+        />
+
+        <Pressable
+          style={[
+            styles.primaryButton,
+            { backgroundColor: colors.primary },
+            savingFriend && styles.buttonDisabled,
+          ]}
+          onPress={() => void handleSaveFriend()}
+          disabled={savingFriend}
         >
-          <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>
-                Edit Friend
-              </Text>
-              <Pressable onPress={() => setEditFriendOpen(false)}>
-                <Ionicons name="close" size={24} color={colors.textMuted} />
-              </Pressable>
-            </View>
-
-            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-              Name *
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-              value={friendNameInput}
-              onChangeText={setFriendNameInput}
-            />
-
-            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-              Phone (optional)
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-              keyboardType="phone-pad"
-              value={friendPhoneInput}
-              onChangeText={setFriendPhoneInput}
-            />
-
-            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-              Email (optional)
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              value={friendEmailInput}
-              onChangeText={setFriendEmailInput}
-            />
-
-            <Pressable
-              style={[
-                styles.primaryButton,
-                { backgroundColor: colors.primary },
-                savingFriend && styles.buttonDisabled,
-              ]}
-              onPress={() => void handleSaveFriend()}
-              disabled={savingFriend}
-            >
-              {savingFriend ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={styles.primaryButtonText}>Update Friend</Text>
-              )}
-            </Pressable>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+          {savingFriend ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.primaryButtonText}>Update Friend</Text>
+          )}
+        </Pressable>
+      </KeyboardSafeModalSheet>
 
       {/* Add / Edit Borrowed Item Modal */}
-      <Modal
+      <KeyboardSafeModalSheet
         visible={itemModalOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setItemModalOpen(false)}
+        title={editingItem ? "Edit Borrowed Item" : "Add Borrowed Item"}
+        onClose={() => setItemModalOpen(false)}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
+        <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+          Title *
+        </Text>
+        <TextInput
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+          placeholder="e.g. Nasi Lemak lunch"
+          placeholderTextColor={colors.textSubtle}
+          value={itemTitle}
+          onChangeText={setItemTitle}
+          autoFocus
+        />
+
+        <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+          Amount ({editingItem?.currency || defaultCurrency}) *
+        </Text>
+        <TextInput
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+          placeholder="e.g. 18.50"
+          placeholderTextColor={colors.textSubtle}
+          keyboardType="decimal-pad"
+          value={itemAmount}
+          onChangeText={setItemAmount}
+        />
+        {editingItem && editingItem.allocated_cents > 0 ? (
+          <Text style={[styles.helperText, { color: colors.textMuted }]}>
+            Minimum allowed:{" "}
+            {formatMyrFromCents(
+              editingItem.allocated_cents,
+              editingItem.currency
+            )}{" "}
+            (already paid)
+          </Text>
+        ) : null}
+
+        <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+          Note (optional)
+        </Text>
+        <TextInput
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+          placeholder="e.g. Paid via DuitNow"
+          placeholderTextColor={colors.textSubtle}
+          value={itemNote}
+          onChangeText={setItemNote}
+        />
+
+        <Pressable
+          style={[
+            styles.primaryButton,
+            { backgroundColor: colors.primary },
+            savingItem && styles.buttonDisabled,
+          ]}
+          onPress={() => void handleSaveItem()}
+          disabled={savingItem}
         >
-          <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>
-                {editingItem ? "Edit Borrowed Item" : "Add Borrowed Item"}
-              </Text>
-              <Pressable onPress={() => setItemModalOpen(false)}>
-                <Ionicons name="close" size={24} color={colors.textMuted} />
-              </Pressable>
-            </View>
-
-            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-              Title *
+          {savingItem ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.primaryButtonText}>
+              {editingItem ? "Update Item" : "Save Item"}
             </Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-              placeholder="e.g. Nasi Lemak lunch"
-              placeholderTextColor={colors.textSubtle}
-              value={itemTitle}
-              onChangeText={setItemTitle}
-              autoFocus
-            />
-
-            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-              Amount ({editingItem?.currency || defaultCurrency}) *
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-              placeholder="e.g. 18.50"
-              placeholderTextColor={colors.textSubtle}
-              keyboardType="decimal-pad"
-              value={itemAmount}
-              onChangeText={setItemAmount}
-            />
-            {editingItem && editingItem.allocated_cents > 0 ? (
-              <Text style={[styles.helperText, { color: colors.textMuted }]}>
-                Minimum allowed:{" "}
-                {formatMyrFromCents(
-                  editingItem.allocated_cents,
-                  editingItem.currency
-                )}{" "}
-                (already paid)
-              </Text>
-            ) : null}
-
-            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-              Note (optional)
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
-              placeholder="e.g. Paid via DuitNow"
-              placeholderTextColor={colors.textSubtle}
-              value={itemNote}
-              onChangeText={setItemNote}
-            />
-
-            <Pressable
-              style={[
-                styles.primaryButton,
-                { backgroundColor: colors.primary },
-                savingItem && styles.buttonDisabled,
-              ]}
-              onPress={() => void handleSaveItem()}
-              disabled={savingItem}
-            >
-              {savingItem ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={styles.primaryButtonText}>
-                  {editingItem ? "Update Item" : "Save Item"}
-                </Text>
-              )}
-            </Pressable>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+          )}
+        </Pressable>
+      </KeyboardSafeModalSheet>
 
       {/* Multi-Item Settle with Receipt Modal */}
-      <Modal
+      <KeyboardSafeModalSheet
         visible={settleOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setSettleOpen(false)}
+        title="Settle with Receipt"
+        onClose={() => setSettleOpen(false)}
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
-        >
-          <View
-            style={[
-              styles.modalCard,
-              styles.settleModalCard,
-              { backgroundColor: colors.card },
-            ]}
-          >
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>
-                Settle with Receipt
-              </Text>
-              <Pressable onPress={() => setSettleOpen(false)}>
-                <Ionicons name="close" size={24} color={colors.textMuted} />
-              </Pressable>
-            </View>
-
-            <ScrollView contentContainerStyle={styles.settleScroll}>
-              <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-                Allocations ({selectedItems[0]?.currency || defaultCurrency})
-              </Text>
+        <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+          Allocations ({selectedItems[0]?.currency || defaultCurrency})
+        </Text>
               {selectedItems.map((item) => {
                 const fieldError = settlementPreview.errors[item.id];
                 return (
@@ -1404,10 +1345,7 @@ export default function FriendLedgerScreen() {
                   </Text>
                 )}
               </Pressable>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      </KeyboardSafeModalSheet>
 
       <ReceiptProofModal
         payload={selectedProof}
@@ -1574,25 +1512,6 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { fontSize: 16, fontWeight: "700" },
   emptyText: { fontSize: 14, textAlign: "center" },
-  modalBackdrop: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  modalCard: {
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    padding: 20,
-    paddingBottom: 30,
-  },
-  settleModalCard: { maxHeight: "88%" },
-  settleScroll: { paddingBottom: 16 },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
-  },
-  modalTitle: { fontSize: 18, fontWeight: "800" },
   inputLabel: {
     fontSize: 13,
     fontWeight: "600",
