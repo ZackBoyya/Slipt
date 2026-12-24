@@ -18,7 +18,6 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -50,7 +49,6 @@ import {
   formatShortDate,
   parseMyrInputToCents,
 } from "../../src/utils/currency";
-import { formatFriendSummaryText } from "../../src/utils/summary";
 
 type FilterMode = "all" | "unsettled" | "settled";
 
@@ -539,25 +537,6 @@ export default function FriendLedgerScreen() {
     }
   }
 
-  async function handleShareSummary() {
-    try {
-      const message = formatFriendSummaryText(
-        displayName,
-        items,
-        defaultCurrency
-      );
-      await Share.share({
-        title: `Slipt Summary — ${displayName}`,
-        message,
-      });
-    } catch (err) {
-      Alert.alert(
-        "Could not share summary",
-        err instanceof Error ? err.message : "Unable to open share sheet"
-      );
-    }
-  }
-
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
       <Stack.Screen
@@ -627,50 +606,27 @@ export default function FriendLedgerScreen() {
                 Tap open or partial items below to settle together with a
                 receipt.
               </Text>
-              <View style={styles.heroActionsRow}>
-                <Pressable
+              <Pressable
+                style={[
+                  styles.addItemBtn,
+                  { backgroundColor: colors.heroBtnBg },
+                ]}
+                onPress={openAddItemModal}
+              >
+                <Ionicons
+                  name="add-circle-outline"
+                  size={18}
+                  color={colors.heroBtnText}
+                />
+                <Text
                   style={[
-                    styles.heroActionBtn,
-                    { backgroundColor: colors.heroBtnBg },
+                    styles.addItemBtnText,
+                    { color: colors.heroBtnText },
                   ]}
-                  onPress={openAddItemModal}
                 >
-                  <Ionicons
-                    name="add-circle-outline"
-                    size={18}
-                    color={colors.heroBtnText}
-                  />
-                  <Text
-                    style={[
-                      styles.heroActionBtnText,
-                      { color: colors.heroBtnText },
-                    ]}
-                  >
-                    Add Item
-                  </Text>
-                </Pressable>
-                <Pressable
-                  style={[
-                    styles.heroSecondaryBtn,
-                    { borderColor: colors.heroDivider },
-                  ]}
-                  onPress={() => void handleShareSummary()}
-                >
-                  <Ionicons
-                    name="share-social-outline"
-                    size={17}
-                    color={colors.heroText}
-                  />
-                  <Text
-                    style={[
-                      styles.heroSecondaryBtnText,
-                      { color: colors.heroText },
-                    ]}
-                  >
-                    Share Summary
-                  </Text>
-                </Pressable>
-              </View>
+                  Add Borrowed Item
+                </Text>
+              </Pressable>
             </View>
 
             <View style={styles.filterHeaderRow}>
@@ -1466,35 +1422,17 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   summaryMeta: { fontSize: 13, marginTop: 6 },
-  heroActionsRow: {
-    flexDirection: "row",
-    gap: 10,
+  addItemBtn: {
     marginTop: 14,
-  },
-  heroActionBtn: {
-    flex: 1,
     borderRadius: 10,
     paddingVertical: 10,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
   },
-  heroActionBtnText: { fontWeight: "700", fontSize: 13 },
-  heroSecondaryBtn: {
-    flex: 1,
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    backgroundColor: "rgba(255,255,255,0.08)",
-  },
-  heroSecondaryBtnText: { fontWeight: "700", fontSize: 13 },
+  addItemBtnText: { fontWeight: "700", fontSize: 14 },
   filterHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
