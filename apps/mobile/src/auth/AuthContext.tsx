@@ -12,11 +12,13 @@ import { Platform } from "react-native";
 import {
   ApiError,
   AuthUser,
+  deleteAccount,
   fetchCurrentUser,
   loginAccount,
   registerAccount,
   setAccessToken,
   setOnUnauthorized,
+  updateProfile,
 } from "../api/client";
 
 const TOKEN_STORAGE_KEY = "slipt.auth.token";
@@ -52,6 +54,8 @@ interface AuthContextValue {
   isLoading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
+  updateDisplayName: (name: string) => Promise<void>;
+  removeAccount: (password: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -164,6 +168,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [persistSession]
   );
 
+  const updateDisplayName = useCallback(
+    async (name: string) => {
+      const response = await updateProfile({ name });
+      await persistSession(response.token, response.user);
+    },
+    [persistSession]
+  );
+
+  const removeAccount = useCallback(
+    async (password: string) => {
+      await deleteAccount({ password });
+      await clearSession();
+    },
+    [clearSession]
+  );
+
   const signOut = useCallback(async () => {
     await clearSession();
   }, [clearSession]);
@@ -174,9 +194,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isLoading,
       signIn,
       signUp,
+      updateDisplayName,
+      removeAccount,
       signOut,
     }),
-    [user, isLoading, signIn, signUp, signOut]
+    [user, isLoading, signIn, signUp, updateDisplayName, removeAccount, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

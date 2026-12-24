@@ -8,6 +8,7 @@ import {
   verifyPassword,
 } from "../auth";
 import { HttpError, pool } from "../db";
+import { deleteStoredObject } from "../storage";
 
 export const authRouter = Router();
 
@@ -193,6 +194,177 @@ authRouter.get(
       }
 
       res.json({ user: result.rows[0] });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const updateProfileSchema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(120),
+});
+
+authRouter.patch(
+  "/profile",
+  requireAuth,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const authUser = getAuthUser(req);
+      const payload = updateProfileSchema.parse(req.body);
+
+      const updated = await pool.query<{
+        id: string;
+        email: string;
+        name: string;
+        created_at: Date;
+      }>(
+        `UPDATE users
+         SET name = $1
+         WHERE id = $2
+         RETURNING id, email, name, created_at`,
+        [payload.name, authUser.id]
+      );
+
+      if (updated.rows.length === 0) {
+        throw new HttpError(404, "USER_NOT_FOUND", "User account not found");
+      }
+
+      const user = updated.rows[0];
+      const token = signAccessToken({
+        id: user.id,
+        email: user.email,
+        name: user.name,
+      });
+
+      res.json({ token, user });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const changePasswordSchema = z.object({
+  current_password: z.string().min(1, "Current password is required").max(128),
+  new_password: z
+    .string()
+    .min(8, "New password must be at least 8 characters")
+    .max(128, "Password is too long"),
+});
+
+authRouter.post(
+  "/change-password",
+  requireAuth,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const authUser = getAuthUser(req);
+      const payload = changePasswordSchema.parse(req.body);
+
+      const result = await pool.query<{ password_hash: string }>(
+        "SELECT password_hash FROM users WHERE id = $1 LIMIT 1",
+        [authUser.id]
+      );
+      if (result.rows.length === 0) {
+        throw new HttpError(404, "USER_NOT_FOUND", "User account not found");
+      }
+
+      const valid = await verifyPassword(
+        payload.current_password,
+        result.rows[0].password_hash
+      );
+      if (!valid) {
+        throw new HttpError(
+          401,
+          "INVALID_CREDENTIALS",
+          "Current password is incorrect"
+        );
+      }
+
+      const nextHash = await hashPassword(payload.new_password);
+      await pool.query("UPDATE users SET password_hash = $1 WHERE id = $2", [
+        nextHash,
+        authUser.id,
+      ]);
+
+      res.json({ updated: true });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const deleteAccountSchema = z.object({
+  password: z.string().min(1, "Password is required to delete account").max(128),
+});
+
+authRouter.delete(
+  "/account",
+  requireAuth,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const authUser = getAuthUser(req);
+      const payload = deleteAccountSchema.parse(req.body);
+
+      const userResult = await pool.query<{ password_hash: string }>(
+        "SELECT password_hash FROM users WHERE id = $1 LIMIT 1",
+        [authUser.id]
+      );
+      if (userResult.rows.length === 0) {
+        throw new HttpError(404, "USER_NOT_FOUND", "User account not found");
+      }
+
+      const valid = await verifyPassword(
+        payload.password,
+        userResult.rows[0].password_hash
+      );
+      if (!valid) {
+        throw new HttpError(401, "INVALID_CREDENTIALS", "Incorrect password");
+      }
+
+      const client = await pool.connect();
+      let receiptsToDelete: Array<{ bucket: string; object_key: string }> = [];
+      try {
+        await client.query("BEGIN");
+
+        const receiptRows = await client.query<{
+          bucket: string;
+          object_key: string;
+        }>("SELECT bucket, object_key FROM receipts WHERE user_id = $1", [
+          authUser.id,
+        ]);
+        receiptsToDelete = receiptRows.rows;
+
+        await client.query(
+          `DELETE FROM settlement_allocations
+           WHERE debt_item_id IN (
+             SELECT id FROM debt_items WHERE user_id = $1
+           )`,
+          [authUser.id]
+        );
+        await client.query("DELETE FROM settlements WHERE user_id = $1", [
+          authUser.id,
+        ]);
+        await client.query("DELETE FROM receipts WHERE user_id = $1", [
+          authUser.id,
+        ]);
+        await client.query("DELETE FROM users WHERE id = $1", [authUser.id]);
+
+        await client.query("COMMIT");
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      } finally {
+        client.release();
+      }
+
+      if (receiptsToDelete.length > 0) {
+        await Promise.allSettled(
+          receiptsToDelete.map((obj) =>
+            deleteStoredObject(obj.bucket, obj.object_key)
+          )
+        );
+      }
+
+      res.json({ deleted: true });
     } catch (err) {
       next(err);
     }

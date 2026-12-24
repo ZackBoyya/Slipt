@@ -200,6 +200,25 @@ export async function createPresignedDownloadUrl(opts: {
   return getSignedUrl(client, command, { expiresIn });
 }
 
+export async function putStoredObject(opts: {
+  bucket: string;
+  objectKey: string;
+  body: Buffer;
+  mimeType: string;
+}): Promise<void> {
+  await ensureBucketExists(opts.bucket);
+  const internalClient = getS3Client(getInternalEndpoint());
+  await internalClient.send(
+    new PutObjectCommand({
+      Bucket: opts.bucket,
+      Key: opts.objectKey,
+      Body: opts.body,
+      ContentType: opts.mimeType,
+      ContentLength: opts.body.length,
+    })
+  );
+}
+
 export async function deleteStoredObject(
   bucket: string,
   objectKey: string

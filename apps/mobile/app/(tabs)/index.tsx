@@ -18,19 +18,26 @@ import {
 import {
   API_BASE_URL,
   createFriend,
+  deleteFriend,
   Friend,
   listFriends,
+  updateFriend,
 } from "../../src/api/client";
+import { useAppTheme } from "../../src/theme/ThemeContext";
 import { formatMyrFromCents } from "../../src/utils/currency";
 
 export default function FriendsScreen() {
   const router = useRouter();
+  const { colors, defaultCurrency } = useAppTheme();
+
   const [friends, setFriends] = useState<Friend[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
 
   const [modalVisible, setModalVisible] = useState(false);
+  const [editingFriend, setEditingFriend] = useState<Friend | null>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -62,6 +69,19 @@ export default function FriendsScreen() {
     }, [loadFriends])
   );
 
+  const filteredFriends = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) {
+      return friends;
+    }
+    return friends.filter((f) => {
+      const inName = f.name.toLowerCase().includes(q);
+      const inPhone = f.phone ? f.phone.toLowerCase().includes(q) : false;
+      const inEmail = f.email ? f.email.toLowerCase().includes(q) : false;
+      return inName || inPhone || inEmail;
+    });
+  }, [friends, searchQuery]);
+
   const totalOpenCents = useMemo(
     () => friends.reduce((sum, friend) => sum + friend.open_cents, 0),
     [friends]
@@ -72,7 +92,23 @@ export default function FriendsScreen() {
     [friends]
   );
 
-  async function handleAddFriend() {
+  function openAddModal() {
+    setEditingFriend(null);
+    setName("");
+    setPhone("");
+    setEmail("");
+    setModalVisible(true);
+  }
+
+  function openEditModal(friend: Friend) {
+    setEditingFriend(friend);
+    setName(friend.name);
+    setPhone(friend.phone ?? "");
+    setEmail(friend.email ?? "");
+    setModalVisible(true);
+  }
+
+  async function handleSaveFriend() {
     const trimmedName = name.trim();
     if (!trimmedName) {
       Alert.alert("Name required", "Please enter your friend's name.");
@@ -81,49 +117,92 @@ export default function FriendsScreen() {
 
     setSubmitting(true);
     try {
-      await createFriend({
-        name: trimmedName,
-        phone: phone.trim() || undefined,
-        email: email.trim() || undefined,
-      });
+      if (editingFriend) {
+        await updateFriend(editingFriend.id, {
+          name: trimmedName,
+          phone: phone.trim() || null,
+          email: email.trim() || null,
+        });
+      } else {
+        await createFriend({
+          name: trimmedName,
+          phone: phone.trim() || undefined,
+          email: email.trim() || undefined,
+        });
+      }
+      setModalVisible(false);
+      setEditingFriend(null);
       setName("");
       setPhone("");
       setEmail("");
-      setModalVisible(false);
       await loadFriends(true);
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Unable to create friend";
-      Alert.alert("Could not add friend", message);
+        err instanceof Error ? err.message : "Unable to save friend";
+      Alert.alert("Could not save friend", message);
     } finally {
       setSubmitting(false);
     }
   }
 
+  function confirmDeleteFriend(friend: Friend) {
+    Alert.alert(
+      "Delete Friend",
+      `Delete ${friend.name} and all their borrowed items and settlements? This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              try {
+                await deleteFriend(friend.id);
+                await loadFriends(true);
+              } catch (err) {
+                Alert.alert(
+                  "Delete failed",
+                  err instanceof Error
+                    ? err.message
+                    : "Unable to delete friend"
+                );
+              }
+            })();
+          },
+        },
+      ]
+    );
+  }
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.bg }]}>
       <FlatList
-        data={friends}
+        data={filteredFriends}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => void loadFriends(true)}
-            tintColor="#0F766E"
+            tintColor={colors.primary}
           />
         }
         ListHeaderComponent={
           <View style={styles.headerBlock}>
-            <View style={styles.summaryCard}>
+            <View
+              style={[styles.summaryCard, { backgroundColor: "#0F766E" }]}
+            >
               <Text style={styles.brandTag}>SLIPT</Text>
               <Text style={styles.tagline}>
                 Track what you borrowed. Check it off with proof.
               </Text>
               <View style={styles.divider} />
-              <Text style={styles.summaryLabel}>Net Open Balance (MYR)</Text>
+              <Text style={styles.summaryLabel}>
+                Net Open Balance ({defaultCurrency})
+              </Text>
               <Text style={styles.summaryAmount}>
-                {formatMyrFromCents(totalOpenCents)}
+                {formatMyrFromCents(totalOpenCents, defaultCurrency)}
               </Text>
               <Text style={styles.summaryMeta}>
                 {openItemsTotal} open{" "}
@@ -133,27 +212,79 @@ export default function FriendsScreen() {
             </View>
 
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Friends</Text>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                Friends
+              </Text>
               <Pressable
-                style={styles.addButton}
-                onPress={() => setModalVisible(true)}
+                style={[styles.addButton, { backgroundColor: colors.primary }]}
+                onPress={openAddModal}
               >
                 <Ionicons name="add" size={18} color="#FFFFFF" />
                 <Text style={styles.addButtonText}>Add Friend</Text>
               </Pressable>
             </View>
 
+            <View
+              style={[
+                styles.searchBox,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Ionicons
+                name="search-outline"
+                size={18}
+                color={colors.textSubtle}
+              />
+              <TextInput
+                style={[styles.searchInput, { color: colors.text }]}
+                placeholder="Search friends by name, phone, or email..."
+                placeholderTextColor={colors.textSubtle}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                autoCorrect={false}
+              />
+              {searchQuery.length > 0 ? (
+                <Pressable onPress={() => setSearchQuery("")}>
+                  <Ionicons
+                    name="close-circle"
+                    size={18}
+                    color={colors.textSubtle}
+                  />
+                </Pressable>
+              ) : null}
+            </View>
+
             {error ? (
-              <View style={styles.errorBanner}>
-                <Ionicons name="warning-outline" size={18} color="#B91C1C" />
-                <Text style={styles.errorText}>{error}</Text>
+              <View
+                style={[
+                  styles.errorBanner,
+                  {
+                    backgroundColor: colors.dangerSoft,
+                    borderColor: colors.dangerBorder,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="warning-outline"
+                  size={18}
+                  color={colors.danger}
+                />
+                <Text style={[styles.errorText, { color: colors.danger }]}>
+                  {error}
+                </Text>
               </View>
             ) : null}
           </View>
         }
         renderItem={({ item }) => (
           <Pressable
-            style={styles.friendCard}
+            style={[
+              styles.friendCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
             onPress={() =>
               router.push({
                 pathname: "/friends/[id]",
@@ -161,14 +292,18 @@ export default function FriendsScreen() {
               })
             }
           >
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>
+            <View
+              style={[styles.avatar, { backgroundColor: colors.primarySoft }]}
+            >
+              <Text style={[styles.avatarText, { color: colors.primaryText }]}>
                 {item.name.slice(0, 1).toUpperCase()}
               </Text>
             </View>
             <View style={styles.friendInfo}>
-              <Text style={styles.friendName}>{item.name}</Text>
-              <Text style={styles.friendMeta}>
+              <Text style={[styles.friendName, { color: colors.text }]}>
+                {item.name}
+              </Text>
+              <Text style={[styles.friendMeta, { color: colors.textMuted }]}>
                 {item.open_items_count === 0
                   ? "All settled up"
                   : `${item.open_items_count} unsettled ${
@@ -176,30 +311,86 @@ export default function FriendsScreen() {
                     }`}
               </Text>
             </View>
-            <View style={styles.balanceColumn}>
+            <View style={styles.rightCluster}>
               <Text
                 style={[
                   styles.friendBalance,
-                  item.open_cents === 0 && styles.settledBalance,
+                  {
+                    color:
+                      item.open_cents === 0 ? colors.success : colors.text,
+                  },
                 ]}
               >
-                {formatMyrFromCents(item.open_cents)}
+                {formatMyrFromCents(item.open_cents, defaultCurrency)}
               </Text>
-              <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+              <View style={styles.rowActions}>
+                <Pressable
+                  hitSlop={6}
+                  accessibilityLabel={`Edit ${item.name}`}
+                  style={[
+                    styles.iconBtn,
+                    { backgroundColor: colors.cardAlt },
+                  ]}
+                  onPress={() => openEditModal(item)}
+                >
+                  <Ionicons
+                    name="create-outline"
+                    size={16}
+                    color={colors.primary}
+                  />
+                </Pressable>
+                <Pressable
+                  hitSlop={6}
+                  accessibilityLabel={`Delete ${item.name}`}
+                  style={[
+                    styles.iconBtn,
+                    { backgroundColor: colors.dangerSoft },
+                  ]}
+                  onPress={() => confirmDeleteFriend(item)}
+                >
+                  <Ionicons
+                    name="trash-outline"
+                    size={16}
+                    color={colors.danger}
+                  />
+                </Pressable>
+              </View>
             </View>
           </Pressable>
         )}
         ListEmptyComponent={
           loading ? (
             <View style={styles.emptyState}>
-              <ActivityIndicator size="large" color="#0F766E" />
-              <Text style={styles.emptyText}>Loading your friends...</Text>
+              <ActivityIndicator size="large" color={colors.primary} />
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                Loading your friends...
+              </Text>
+            </View>
+          ) : searchQuery.trim().length > 0 ? (
+            <View style={styles.emptyState}>
+              <Ionicons
+                name="search-outline"
+                size={42}
+                color={colors.textSubtle}
+              />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                No matching friends
+              </Text>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                No friends matched &ldquo;{searchQuery.trim()}&rdquo;.
+              </Text>
             </View>
           ) : (
             <View style={styles.emptyState}>
-              <Ionicons name="people-outline" size={44} color="#94A3B8" />
-              <Text style={styles.emptyTitle}>No friends added yet</Text>
-              <Text style={styles.emptyText}>
+              <Ionicons
+                name="people-outline"
+                size={44}
+                color={colors.textSubtle}
+              />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                No friends added yet
+              </Text>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
                 Tap Add Friend to start tracking borrowed items and receipt
                 proofs.
               </Text>
@@ -216,38 +407,70 @@ export default function FriendsScreen() {
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={styles.modalBackdrop}
+          style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
         >
-          <View style={styles.modalCard}>
+          <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Add Friend</Text>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>
+                {editingFriend ? "Edit Friend" : "Add Friend"}
+              </Text>
               <Pressable onPress={() => setModalVisible(false)}>
-                <Ionicons name="close" size={24} color="#475569" />
+                <Ionicons name="close" size={24} color={colors.textMuted} />
               </Pressable>
             </View>
 
-            <Text style={styles.inputLabel}>Name *</Text>
+            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+              Name *
+            </Text>
             <TextInput
-              style={styles.input}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: colors.inputBg,
+                  borderColor: colors.border,
+                  color: colors.text,
+                },
+              ]}
               placeholder="e.g. Aiman"
+              placeholderTextColor={colors.textSubtle}
               value={name}
               onChangeText={setName}
               autoFocus
             />
 
-            <Text style={styles.inputLabel}>Phone (optional)</Text>
+            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+              Phone (optional)
+            </Text>
             <TextInput
-              style={styles.input}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: colors.inputBg,
+                  borderColor: colors.border,
+                  color: colors.text,
+                },
+              ]}
               placeholder="e.g. +60123456789"
+              placeholderTextColor={colors.textSubtle}
               keyboardType="phone-pad"
               value={phone}
               onChangeText={setPhone}
             />
 
-            <Text style={styles.inputLabel}>Email (optional)</Text>
+            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+              Email (optional)
+            </Text>
             <TextInput
-              style={styles.input}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: colors.inputBg,
+                  borderColor: colors.border,
+                  color: colors.text,
+                },
+              ]}
               placeholder="e.g. aiman@example.com"
+              placeholderTextColor={colors.textSubtle}
               keyboardType="email-address"
               autoCapitalize="none"
               value={email}
@@ -257,15 +480,18 @@ export default function FriendsScreen() {
             <Pressable
               style={[
                 styles.primaryButton,
+                { backgroundColor: colors.primary },
                 submitting && styles.buttonDisabled,
               ]}
-              onPress={() => void handleAddFriend()}
+              onPress={() => void handleSaveFriend()}
               disabled={submitting}
             >
               {submitting ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
-                <Text style={styles.primaryButtonText}>Save Friend</Text>
+                <Text style={styles.primaryButtonText}>
+                  {editingFriend ? "Update Friend" : "Save Friend"}
+                </Text>
               )}
             </Pressable>
           </View>
@@ -276,14 +502,13 @@ export default function FriendsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC" },
+  container: { flex: 1 },
   listContent: { padding: 16, paddingBottom: 32 },
   headerBlock: { marginBottom: 8 },
   summaryCard: {
-    backgroundColor: "#0F766E",
     borderRadius: 18,
     padding: 20,
-    marginBottom: 20,
+    marginBottom: 18,
   },
   brandTag: {
     color: "#99F6E4",
@@ -323,55 +548,71 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginBottom: 12,
   },
-  sectionTitle: { fontSize: 18, fontWeight: "700", color: "#0F172A" },
+  sectionTitle: { fontSize: 18, fontWeight: "700" },
   addButton: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#0F766E",
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 999,
     gap: 4,
   },
   addButtonText: { color: "#FFFFFF", fontWeight: "700", fontSize: 13 },
+  searchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: Platform.OS === "ios" ? 10 : 6,
+    gap: 8,
+    marginBottom: 12,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    paddingVertical: 2,
+  },
   errorBanner: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#FEF2F2",
-    borderColor: "#FECACA",
     borderWidth: 1,
     borderRadius: 12,
     padding: 12,
     marginBottom: 12,
   },
-  errorText: { color: "#B91C1C", fontSize: 13, flex: 1 },
+  errorText: { fontSize: 13, flex: 1 },
   friendCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
     borderRadius: 14,
     padding: 14,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
   },
   avatar: {
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: "#CCFBF1",
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
   },
-  avatarText: { color: "#0F766E", fontWeight: "800", fontSize: 17 },
-  friendInfo: { flex: 1 },
-  friendName: { fontSize: 16, fontWeight: "700", color: "#0F172A" },
-  friendMeta: { fontSize: 13, color: "#64748B", marginTop: 2 },
-  balanceColumn: { alignItems: "flex-end", gap: 4 },
-  friendBalance: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
-  settledBalance: { color: "#059669" },
+  avatarText: { fontWeight: "800", fontSize: 17 },
+  friendInfo: { flex: 1, paddingRight: 8 },
+  friendName: { fontSize: 16, fontWeight: "700" },
+  friendMeta: { fontSize: 13, marginTop: 2 },
+  rightCluster: { alignItems: "flex-end", gap: 6 },
+  friendBalance: { fontSize: 15, fontWeight: "800" },
+  rowActions: { flexDirection: "row", gap: 6 },
+  iconBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   emptyState: {
     alignItems: "center",
     justifyContent: "center",
@@ -379,15 +620,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     gap: 8,
   },
-  emptyTitle: { fontSize: 16, fontWeight: "700", color: "#334155" },
-  emptyText: { fontSize: 14, color: "#64748B", textAlign: "center" },
+  emptyTitle: { fontSize: 16, fontWeight: "700" },
+  emptyText: { fontSize: 14, textAlign: "center" },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
     justifyContent: "flex-end",
   },
   modalCard: {
-    backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     padding: 20,
@@ -399,26 +638,21 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginBottom: 14,
   },
-  modalTitle: { fontSize: 18, fontWeight: "800", color: "#0F172A" },
+  modalTitle: { fontSize: 18, fontWeight: "800" },
   inputLabel: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#334155",
     marginBottom: 6,
     marginTop: 10,
   },
   input: {
     borderWidth: 1,
-    borderColor: "#CBD5E1",
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
-    color: "#0F172A",
-    backgroundColor: "#F8FAFC",
   },
   primaryButton: {
-    backgroundColor: "#0F766E",
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: "center",

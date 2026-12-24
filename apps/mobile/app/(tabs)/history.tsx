@@ -6,34 +6,80 @@ import {
   FlatList,
   Image,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
-import {
-  DebtItem,
-  LinkedReceipt,
-  listItems,
-} from "../../src/api/client";
+import { DebtItem, LinkedReceipt, listItems } from "../../src/api/client";
+import { useAppTheme } from "../../src/theme/ThemeContext";
 import { formatMyrFromCents, formatShortDate } from "../../src/utils/currency";
 
 interface ViewerPayload {
   itemTitle: string;
   friendName: string;
+  currency: string;
   receipt: LinkedReceipt;
 }
 
+type DateFilterPreset =
+  | "all"
+  | "today"
+  | "7days"
+  | "this_month"
+  | "last_month"
+  | "custom";
+
+const DATE_PRESETS: Array<{ key: DateFilterPreset; label: string }> = [
+  { key: "all", label: "All" },
+  { key: "today", label: "Today" },
+  { key: "7days", label: "7 Days" },
+  { key: "this_month", label: "This Month" },
+  { key: "last_month", label: "Last Month" },
+  { key: "custom", label: "Custom" },
+];
+
+function startOfDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function parseIsoDayBoundary(
+  raw: string,
+  endOfDay: boolean
+): Date | null {
+  const trimmed = raw.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return null;
+  }
+  const [y, m, d] = trimmed.split("-").map(Number);
+  const parsed = endOfDay
+    ? new Date(y, m - 1, d, 23, 59, 59, 999)
+    : new Date(y, m - 1, d, 0, 0, 0, 0);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 export default function HistoryScreen() {
+  const { colors, defaultCurrency } = useAppTheme();
+
   const [items, setItems] = useState<DebtItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [datePreset, setDatePreset] = useState<DateFilterPreset>("all");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+
   const [selectedReceipt, setSelectedReceipt] = useState<ViewerPayload | null>(
     null
   );
+  const [imageLoading, setImageLoading] = useState(false);
+  const [imageError, setImageError] = useState(false);
 
   const loadSettledItems = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
@@ -61,78 +107,323 @@ export default function HistoryScreen() {
     }, [loadSettledItems])
   );
 
+  const filteredItems = useMemo(() => {
+    const now = new Date();
+    const todayStart = startOfDay(now);
+    const sevenDaysAgo = new Date(
+      todayStart.getTime() - 6 * 24 * 60 * 60 * 1000
+    );
+    const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const lastMonthEnd = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      0,
+      23,
+      59,
+      59,
+      999
+    );
+    const customFrom =
+      datePreset === "custom" ? parseIsoDayBoundary(fromDate, false) : null;
+    const customTo =
+      datePreset === "custom" ? parseIsoDayBoundary(toDate, true) : null;
+    const q = searchQuery.trim().toLowerCase();
+
+    return items.filter((item) => {
+      if (q) {
+        const matchTitle = item.title.toLowerCase().includes(q);
+        const matchFriend = item.friend_name.toLowerCase().includes(q);
+        if (!matchTitle && !matchFriend) {
+          return false;
+        }
+      }
+
+      if (datePreset === "all") {
+        return true;
+      }
+
+      const settledDate = new Date(item.settled_at || item.updated_at);
+      if (Number.isNaN(settledDate.getTime())) {
+        return false;
+      }
+
+      switch (datePreset) {
+        case "today":
+          return settledDate >= todayStart;
+        case "7days":
+          return settledDate >= sevenDaysAgo;
+        case "this_month":
+          return settledDate >= thisMonthStart;
+        case "last_month":
+          return settledDate >= lastMonthStart && settledDate <= lastMonthEnd;
+        case "custom":
+          if (customFrom && settledDate < customFrom) {
+            return false;
+          }
+          if (customTo && settledDate > customTo) {
+            return false;
+          }
+          return true;
+        default:
+          return true;
+      }
+    });
+  }, [items, datePreset, fromDate, toDate, searchQuery]);
+
   const totalSettledCents = useMemo(
-    () => items.reduce((sum, item) => sum + item.amount_cents, 0),
-    [items]
+    () => filteredItems.reduce((sum, item) => sum + item.amount_cents, 0),
+    [filteredItems]
   );
 
+  function openProofModal(payload: ViewerPayload) {
+    setImageError(false);
+    setImageLoading(Boolean(payload.receipt.preview_url));
+    setSelectedReceipt(payload);
+  }
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.bg }]}>
       <FlatList
-        data={items}
+        data={filteredItems}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => void loadSettledItems(true)}
-            tintColor="#0F766E"
+            tintColor={colors.primary}
           />
         }
         ListHeaderComponent={
           <View style={styles.headerBlock}>
-            <View style={styles.summaryCard}>
-              <Text style={styles.summaryLabel}>Total Settled (MYR)</Text>
-              <Text style={styles.summaryAmount}>
-                {formatMyrFromCents(totalSettledCents)}
+            <View
+              style={[
+                styles.summaryCard,
+                {
+                  backgroundColor: colors.successSoft,
+                  borderColor: colors.successBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.summaryLabel, { color: colors.success }]}>
+                Total Settled ({defaultCurrency})
               </Text>
-              <Text style={styles.summaryMeta}>
-                {items.length} checked-off{" "}
-                {items.length === 1 ? "item" : "items"} with proof history
+              <Text
+                style={[styles.summaryAmount, { color: colors.successText }]}
+              >
+                {formatMyrFromCents(totalSettledCents, defaultCurrency)}
+              </Text>
+              <Text style={[styles.summaryMeta, { color: colors.success }]}>
+                {filteredItems.length} checked-off{" "}
+                {filteredItems.length === 1 ? "item" : "items"}
+                {datePreset !== "all" ? " in selected period" : " total"}
               </Text>
             </View>
+
+            <View
+              style={[
+                styles.searchBox,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              <Ionicons
+                name="search-outline"
+                size={18}
+                color={colors.textSubtle}
+              />
+              <TextInput
+                style={[styles.searchInput, { color: colors.text }]}
+                placeholder="Search settled items or friend..."
+                placeholderTextColor={colors.textSubtle}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                autoCorrect={false}
+              />
+              {searchQuery.length > 0 ? (
+                <Pressable onPress={() => setSearchQuery("")}>
+                  <Ionicons
+                    name="close-circle"
+                    size={18}
+                    color={colors.textSubtle}
+                  />
+                </Pressable>
+              ) : null}
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.datePillRow}
+            >
+              {DATE_PRESETS.map((preset) => {
+                const active = datePreset === preset.key;
+                return (
+                  <Pressable
+                    key={preset.key}
+                    style={[
+                      styles.datePill,
+                      {
+                        backgroundColor: active
+                          ? colors.primary
+                          : colors.cardAlt,
+                      },
+                    ]}
+                    onPress={() => setDatePreset(preset.key)}
+                  >
+                    <Text
+                      style={[
+                        styles.datePillText,
+                        { color: active ? "#FFFFFF" : colors.textMuted },
+                      ]}
+                    >
+                      {preset.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            {datePreset === "custom" ? (
+              <View
+                style={[
+                  styles.customDateBox,
+                  { backgroundColor: colors.card, borderColor: colors.border },
+                ]}
+              >
+                <View style={styles.customDateCol}>
+                  <Text
+                    style={[styles.customDateLabel, { color: colors.textMuted }]}
+                  >
+                    From (YYYY-MM-DD)
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.customDateInput,
+                      {
+                        backgroundColor: colors.inputBg,
+                        borderColor: colors.border,
+                        color: colors.text,
+                      },
+                    ]}
+                    placeholder="2026-12-01"
+                    placeholderTextColor={colors.textSubtle}
+                    value={fromDate}
+                    onChangeText={setFromDate}
+                    autoCorrect={false}
+                  />
+                </View>
+                <View style={styles.customDateCol}>
+                  <Text
+                    style={[styles.customDateLabel, { color: colors.textMuted }]}
+                  >
+                    To (YYYY-MM-DD)
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.customDateInput,
+                      {
+                        backgroundColor: colors.inputBg,
+                        borderColor: colors.border,
+                        color: colors.text,
+                      },
+                    ]}
+                    placeholder="2026-12-31"
+                    placeholderTextColor={colors.textSubtle}
+                    value={toDate}
+                    onChangeText={setToDate}
+                    autoCorrect={false}
+                  />
+                </View>
+              </View>
+            ) : null}
+
             {error ? (
-              <View style={styles.errorBanner}>
-                <Ionicons name="warning-outline" size={18} color="#B91C1C" />
-                <Text style={styles.errorText}>{error}</Text>
+              <View
+                style={[
+                  styles.errorBanner,
+                  {
+                    backgroundColor: colors.dangerSoft,
+                    borderColor: colors.dangerBorder,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="warning-outline"
+                  size={18}
+                  color={colors.danger}
+                />
+                <Text style={[styles.errorText, { color: colors.danger }]}>
+                  {error}
+                </Text>
               </View>
             ) : null}
           </View>
         }
         renderItem={({ item }) => (
-          <View style={styles.itemCard}>
+          <View
+            style={[
+              styles.itemCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
             <View style={styles.itemTopRow}>
               <View style={styles.itemHeading}>
-                <Text style={styles.itemTitle}>{item.title}</Text>
-                <Text style={styles.itemMeta}>
-                  {item.friend_name} · Settled {formatShortDate(item.settled_at)}
+                <Text style={[styles.itemTitle, { color: colors.text }]}>
+                  {item.title}
+                </Text>
+                <Text style={[styles.itemMeta, { color: colors.textMuted }]}>
+                  {item.friend_name} · Settled{" "}
+                  {formatShortDate(item.settled_at)}
                 </Text>
               </View>
               <View style={styles.amountCol}>
-                <Text style={styles.amountText}>
+                <Text style={[styles.amountText, { color: colors.text }]}>
                   {formatMyrFromCents(item.amount_cents, item.currency)}
                 </Text>
-                <View style={styles.settledBadge}>
+                <View
+                  style={[
+                    styles.settledBadge,
+                    { backgroundColor: colors.successSoft },
+                  ]}
+                >
                   <Ionicons
                     name="checkmark-circle"
                     size={13}
-                    color="#047857"
+                    color={colors.success}
                   />
-                  <Text style={styles.settledBadgeText}>SETTLED</Text>
+                  <Text
+                    style={[
+                      styles.settledBadgeText,
+                      { color: colors.success },
+                    ]}
+                  >
+                    SETTLED
+                  </Text>
                 </View>
               </View>
             </View>
 
             {item.receipts.length > 0 ? (
-              <View style={styles.receiptRow}>
+              <View
+                style={[styles.receiptRow, { borderTopColor: colors.border }]}
+              >
                 {item.receipts.map((proof) => (
                   <Pressable
                     key={`${proof.settlement_id}-${proof.receipt_id ?? "none"}`}
-                    style={styles.receiptChip}
+                    style={[
+                      styles.receiptChip,
+                      {
+                        backgroundColor: colors.primarySoft,
+                        borderColor: colors.primaryBorder,
+                      },
+                    ]}
                     onPress={() =>
-                      setSelectedReceipt({
+                      openProofModal({
                         itemTitle: item.title,
                         friendName: item.friend_name,
+                        currency: item.currency,
                         receipt: proof,
                       })
                     }
@@ -144,9 +435,15 @@ export default function HistoryScreen() {
                           : "cash-outline"
                       }
                       size={14}
-                      color="#0F766E"
+                      color={colors.primary}
                     />
-                    <Text style={styles.receiptChipText} numberOfLines={1}>
+                    <Text
+                      style={[
+                        styles.receiptChipText,
+                        { color: colors.primaryText },
+                      ]}
+                      numberOfLines={1}
+                    >
                       {proof.original_filename
                         ? `Receipt: ${proof.original_filename}`
                         : `Payment ${formatMyrFromCents(
@@ -163,16 +460,27 @@ export default function HistoryScreen() {
         ListEmptyComponent={
           loading ? (
             <View style={styles.emptyState}>
-              <ActivityIndicator size="large" color="#0F766E" />
-              <Text style={styles.emptyText}>Loading settled items...</Text>
+              <ActivityIndicator size="large" color={colors.primary} />
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                Loading settled items...
+              </Text>
             </View>
           ) : (
             <View style={styles.emptyState}>
-              <Ionicons name="receipt-outline" size={44} color="#94A3B8" />
-              <Text style={styles.emptyTitle}>No settled items yet</Text>
-              <Text style={styles.emptyText}>
-                Open a friend ledger, select items, attach a receipt, and check
-                them off.
+              <Ionicons
+                name="receipt-outline"
+                size={44}
+                color={colors.textSubtle}
+              />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                {datePreset !== "all" || searchQuery.trim().length > 0
+                  ? "No matching settlements"
+                  : "No settled items yet"}
+              </Text>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                {datePreset !== "all" || searchQuery.trim().length > 0
+                  ? "Try clearing the search or picking a wider date range."
+                  : "Open a friend ledger, select items, attach a receipt, and check them off."}
               </Text>
             </View>
           )
@@ -185,67 +493,128 @@ export default function HistoryScreen() {
         animationType="fade"
         onRequestClose={() => setSelectedReceipt(null)}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Settlement Proof</Text>
+        <View
+          style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
+        >
+          <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
+            <View
+              style={[styles.modalHeader, { borderBottomColor: colors.border }]}
+            >
+              <Text style={[styles.modalTitle, { color: colors.text }]}>
+                Settlement Proof
+              </Text>
               <Pressable onPress={() => setSelectedReceipt(null)}>
-                <Ionicons name="close" size={24} color="#475569" />
+                <Ionicons name="close" size={24} color={colors.textMuted} />
               </Pressable>
             </View>
 
             {selectedReceipt ? (
               <ScrollView contentContainerStyle={styles.modalBody}>
-                <Text style={styles.proofTitle}>
+                <Text style={[styles.proofTitle, { color: colors.text }]}>
                   {selectedReceipt.itemTitle}
                 </Text>
-                <Text style={styles.proofSubtitle}>
+                <Text
+                  style={[styles.proofSubtitle, { color: colors.textMuted }]}
+                >
                   {selectedReceipt.friendName} ·{" "}
-                  {formatMyrFromCents(selectedReceipt.receipt.allocated_cents)}{" "}
+                  {formatMyrFromCents(
+                    selectedReceipt.receipt.allocated_cents,
+                    selectedReceipt.currency
+                  )}{" "}
                   · {formatShortDate(selectedReceipt.receipt.settled_at)}
                 </Text>
 
-                {selectedReceipt.receipt.preview_url ? (
-                  <View style={styles.imageFrame}>
+                {selectedReceipt.receipt.preview_url && !imageError ? (
+                  <View
+                    style={[
+                      styles.imageFrame,
+                      { backgroundColor: colors.cardAlt },
+                    ]}
+                  >
                     <Image
                       source={{ uri: selectedReceipt.receipt.preview_url }}
                       style={styles.receiptImage}
                       resizeMode="contain"
+                      onLoadStart={() => {
+                        setImageLoading(true);
+                        setImageError(false);
+                      }}
+                      onLoadEnd={() => setImageLoading(false)}
+                      onError={() => {
+                        setImageLoading(false);
+                        setImageError(true);
+                      }}
                     />
+                    {imageLoading ? (
+                      <View style={styles.imageLoadingOverlay}>
+                        <ActivityIndicator
+                          size="large"
+                          color={colors.primary}
+                        />
+                        <Text
+                          style={[
+                            styles.loadingHint,
+                            { color: colors.textMuted },
+                          ]}
+                        >
+                          Loading receipt...
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
                 ) : (
-                  <View style={styles.noImageBox}>
+                  <View
+                    style={[
+                      styles.noImageBox,
+                      {
+                        backgroundColor: colors.cardAlt,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
                     <Ionicons
-                      name="image-outline"
+                      name={
+                        imageError ? "cloud-offline-outline" : "image-outline"
+                      }
                       size={32}
-                      color="#94A3B8"
+                      color={colors.textSubtle}
                     />
-                    <Text style={styles.noImageText}>
-                      No receipt image attached to this settlement.
+                    <Text
+                      style={[styles.noImageText, { color: colors.textMuted }]}
+                    >
+                      {imageError
+                        ? "Receipt image could not be loaded. Settlements recorded before the latest upload fix may not have the image file in storage."
+                        : "No receipt image attached to this settlement."}
                     </Text>
                   </View>
                 )}
 
                 {selectedReceipt.receipt.receipt_id ? (
-                  <View style={styles.metaBox}>
-                    <Text style={styles.metaLabel}>Filename</Text>
-                    <Text style={styles.metaValue}>
+                  <View
+                    style={[
+                      styles.metaBox,
+                      {
+                        backgroundColor: colors.cardAlt,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[styles.metaLabel, { color: colors.textMuted }]}
+                    >
+                      Filename
+                    </Text>
+                    <Text style={[styles.metaValue, { color: colors.text }]}>
                       {selectedReceipt.receipt.original_filename || "—"}
                     </Text>
 
-                    <Text style={styles.metaLabel}>MIME Type</Text>
-                    <Text style={styles.metaValue}>
+                    <Text
+                      style={[styles.metaLabel, { color: colors.textMuted }]}
+                    >
+                      File Type
+                    </Text>
+                    <Text style={[styles.metaValue, { color: colors.text }]}>
                       {selectedReceipt.receipt.mime_type || "—"}
-                    </Text>
-
-                    <Text style={styles.metaLabel}>Bucket</Text>
-                    <Text style={styles.metaValue}>
-                      {selectedReceipt.receipt.bucket || "—"}
-                    </Text>
-
-                    <Text style={styles.metaLabel}>Object Key</Text>
-                    <Text style={styles.metaValue}>
-                      {selectedReceipt.receipt.object_key || "—"}
                     </Text>
                   </View>
                 ) : null}
@@ -259,43 +628,76 @@ export default function HistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC" },
+  container: { flex: 1 },
   listContent: { padding: 16, paddingBottom: 32 },
-  headerBlock: { marginBottom: 14 },
+  headerBlock: { marginBottom: 12 },
   summaryCard: {
-    backgroundColor: "#ECFDF5",
-    borderColor: "#A7F3D0",
     borderWidth: 1,
     borderRadius: 16,
     padding: 18,
+    marginBottom: 12,
   },
-  summaryLabel: { fontSize: 13, fontWeight: "600", color: "#065F46" },
+  summaryLabel: { fontSize: 13, fontWeight: "600" },
   summaryAmount: {
     fontSize: 28,
     fontWeight: "800",
-    color: "#064E3B",
     marginTop: 4,
   },
-  summaryMeta: { fontSize: 13, color: "#047857", marginTop: 4 },
+  summaryMeta: { fontSize: 13, marginTop: 4 },
+  searchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: Platform.OS === "ios" ? 10 : 6,
+    gap: 8,
+    marginBottom: 10,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    paddingVertical: 2,
+  },
+  datePillRow: { gap: 8, paddingVertical: 2, marginBottom: 4 },
+  datePill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  datePillText: { fontSize: 13, fontWeight: "600" },
+  customDateBox: {
+    flexDirection: "row",
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 8,
+  },
+  customDateCol: { flex: 1 },
+  customDateLabel: { fontSize: 11, fontWeight: "600", marginBottom: 4 },
+  customDateInput: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13,
+  },
   errorBanner: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#FEF2F2",
-    borderColor: "#FECACA",
     borderWidth: 1,
     borderRadius: 12,
     padding: 12,
-    marginTop: 12,
+    marginTop: 10,
   },
-  errorText: { color: "#B91C1C", fontSize: 13, flex: 1 },
+  errorText: { fontSize: 13, flex: 1 },
   itemCard: {
-    backgroundColor: "#FFFFFF",
     borderRadius: 14,
     padding: 14,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
   },
   itemTopRow: {
     flexDirection: "row",
@@ -304,20 +706,19 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   itemHeading: { flex: 1 },
-  itemTitle: { fontSize: 16, fontWeight: "700", color: "#0F172A" },
-  itemMeta: { fontSize: 13, color: "#64748B", marginTop: 3 },
+  itemTitle: { fontSize: 16, fontWeight: "700" },
+  itemMeta: { fontSize: 13, marginTop: 3 },
   amountCol: { alignItems: "flex-end", gap: 4 },
-  amountText: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
+  amountText: { fontSize: 15, fontWeight: "800" },
   settledBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    backgroundColor: "#D1FAE5",
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
   },
-  settledBadgeText: { fontSize: 10, fontWeight: "800", color: "#047857" },
+  settledBadgeText: { fontSize: 10, fontWeight: "800" },
   receiptRow: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -325,21 +726,18 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "#F1F5F9",
   },
   receiptChip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#F0FDFA",
-    borderColor: "#99F6E4",
     borderWidth: 1,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
     maxWidth: "100%",
   },
-  receiptChipText: { color: "#0F766E", fontSize: 12, fontWeight: "600" },
+  receiptChipText: { fontSize: 12, fontWeight: "600" },
   emptyState: {
     alignItems: "center",
     justifyContent: "center",
@@ -347,16 +745,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     gap: 8,
   },
-  emptyTitle: { fontSize: 16, fontWeight: "700", color: "#334155" },
-  emptyText: { fontSize: 14, color: "#64748B", textAlign: "center" },
+  emptyTitle: { fontSize: 16, fontWeight: "700" },
+  emptyText: { fontSize: 14, textAlign: "center" },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.55)",
     justifyContent: "center",
     padding: 18,
   },
   modalCard: {
-    backgroundColor: "#FFFFFF",
     borderRadius: 18,
     maxHeight: "86%",
     overflow: "hidden",
@@ -368,44 +764,49 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
   },
-  modalTitle: { fontSize: 17, fontWeight: "800", color: "#0F172A" },
+  modalTitle: { fontSize: 17, fontWeight: "800" },
   modalBody: { padding: 18, gap: 10 },
-  proofTitle: { fontSize: 17, fontWeight: "700", color: "#0F172A" },
-  proofSubtitle: { fontSize: 13, color: "#64748B" },
+  proofTitle: { fontSize: 17, fontWeight: "700" },
+  proofSubtitle: { fontSize: 13 },
   imageFrame: {
-    backgroundColor: "#F1F5F9",
     borderRadius: 12,
     overflow: "hidden",
-    height: 260,
+    height: 300,
     marginTop: 6,
+    position: "relative",
   },
   receiptImage: { width: "100%", height: "100%" },
+  imageLoadingOverlay: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  loadingHint: { fontSize: 13, fontWeight: "600" },
   noImageBox: {
-    backgroundColor: "#F8FAFC",
-    borderColor: "#E2E8F0",
     borderWidth: 1,
     borderRadius: 12,
     padding: 24,
     alignItems: "center",
     gap: 8,
   },
-  noImageText: { fontSize: 13, color: "#64748B", textAlign: "center" },
+  noImageText: { fontSize: 13, textAlign: "center", lineHeight: 19 },
   metaBox: {
-    backgroundColor: "#F8FAFC",
     borderRadius: 12,
     padding: 12,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
     gap: 2,
   },
   metaLabel: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#64748B",
     marginTop: 6,
     textTransform: "uppercase",
   },
-  metaValue: { fontSize: 13, color: "#0F172A", fontWeight: "500" },
+  metaValue: { fontSize: 13, fontWeight: "500" },
 });

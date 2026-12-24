@@ -3,9 +3,11 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { AuthProvider, useAuth } from "../src/auth/AuthContext";
+import { ThemeProvider, useAppTheme } from "../src/theme/ThemeContext";
 
 function RootNavigator() {
   const { user, isLoading } = useAuth();
+  const { colors } = useAppTheme();
   const segments = useSegments();
   const router = useRouter();
 
@@ -23,41 +25,52 @@ function RootNavigator() {
 
   if (isLoading) {
     return (
-      <View style={styles.loadingScreen}>
-        <ActivityIndicator size="large" color="#0F766E" />
+      <View style={[styles.loadingScreen, { backgroundColor: colors.bg }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
 
   return (
-    <Stack
-      screenOptions={{
-        headerStyle: { backgroundColor: "#FFFFFF" },
-        headerTintColor: "#0F766E",
-        headerTitleStyle: { fontWeight: "700", color: "#0F172A" },
-        headerShadowVisible: false,
-        contentStyle: { backgroundColor: "#F8FAFC" },
-      }}
-    >
-      <Stack.Screen name="login" options={{ headerShown: false }} />
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen
-        name="friends/[id]"
-        options={{
-          title: "Friend Ledger",
-          headerBackTitle: "Friends",
+    <>
+      <StatusBar style={colors.statusBarStyle} />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.headerBg },
+          headerTintColor: colors.primary,
+          headerTitleStyle: { fontWeight: "700", color: colors.text },
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: colors.bg },
         }}
-      />
-    </Stack>
+      >
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="friends/[id]"
+          options={{
+            title: "Friend Ledger",
+            headerBackTitle: "Friends",
+          }}
+        />
+        <Stack.Screen
+          name="settings"
+          options={{
+            title: "Settings",
+            headerBackTitle: "Back",
+          }}
+        />
+      </Stack>
+    </>
   );
 }
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <StatusBar style="dark" />
-      <RootNavigator />
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <RootNavigator />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 
@@ -66,6 +79,5 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F8FAFC",
   },
 });

@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { getAuthUser } from "../auth";
 import { HttpError, pool, toSafeCents } from "../db";
+import { deleteStoredObject } from "../storage";
 
 export const friendsRouter = Router();
 
@@ -152,6 +153,129 @@ friendsRouter.post(
           open_items_count: 0,
         },
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+friendsRouter.patch(
+  "/:id",
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const authUser = getAuthUser(req);
+      const friendId = uuidSchema.parse(req.params.id);
+      const payload = createFriendSchema.parse(req.body);
+
+      const updated = await pool.query<{ id: string }>(
+        `UPDATE friends
+         SET name = $1, phone = $2, email = $3
+         WHERE id = $4 AND user_id = $5
+         RETURNING id`,
+        [
+          payload.name,
+          payload.phone ?? null,
+          payload.email ?? null,
+          friendId,
+          authUser.id,
+        ]
+      );
+
+      if (updated.rows.length === 0) {
+        throw new HttpError(404, "FRIEND_NOT_FOUND", "Friend not found");
+      }
+
+      const summary = await pool.query<FriendRow>(
+        `${FRIENDS_SUMMARY_CTE}
+         WHERE f.user_id = $1 AND f.id = $2
+         GROUP BY f.id, f.name, f.phone, f.email, f.created_at`,
+        [authUser.id, friendId]
+      );
+
+      res.json({ friend: serializeFriend(summary.rows[0]) });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+friendsRouter.delete(
+  "/:id",
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const authUser = getAuthUser(req);
+      const friendId = uuidSchema.parse(req.params.id);
+
+      const client = await pool.connect();
+      let receiptsToDelete: Array<{ bucket: string; object_key: string }> = [];
+      try {
+        await client.query("BEGIN");
+
+        const friendCheck = await client.query<{ id: string }>(
+          "SELECT id FROM friends WHERE id = $1 AND user_id = $2 FOR UPDATE",
+          [friendId, authUser.id]
+        );
+        if (friendCheck.rows.length === 0) {
+          throw new HttpError(404, "FRIEND_NOT_FOUND", "Friend not found");
+        }
+
+        const receiptResult = await client.query<{
+          bucket: string;
+          object_key: string;
+        }>(
+          "SELECT bucket, object_key FROM receipts WHERE friend_id = $1 AND user_id = $2",
+          [friendId, authUser.id]
+        );
+        receiptsToDelete = receiptResult.rows;
+
+        await client.query(
+          `DELETE FROM settlement_allocations
+           WHERE debt_item_id IN (
+             SELECT id FROM debt_items WHERE friend_id = $1 AND user_id = $2
+           )`,
+          [friendId, authUser.id]
+        );
+
+        await client.query(
+          `DELETE FROM settlements
+           WHERE user_id = $2
+             AND (
+               friend_id = $1
+               OR NOT EXISTS (
+                 SELECT 1 FROM settlement_allocations sa
+                 WHERE sa.settlement_id = settlements.id
+               )
+             )`,
+          [friendId, authUser.id]
+        );
+
+        await client.query(
+          "DELETE FROM receipts WHERE friend_id = $1 AND user_id = $2",
+          [friendId, authUser.id]
+        );
+
+        await client.query(
+          "DELETE FROM friends WHERE id = $1 AND user_id = $2",
+          [friendId, authUser.id]
+        );
+
+        await client.query("COMMIT");
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      } finally {
+        client.release();
+      }
+
+      if (receiptsToDelete.length > 0) {
+        await Promise.allSettled(
+          receiptsToDelete.map((obj) =>
+            deleteStoredObject(obj.bucket, obj.object_key)
+          )
+        );
+      }
+
+      res.json({ deleted: true, id: friendId });
     } catch (err) {
       next(err);
     }

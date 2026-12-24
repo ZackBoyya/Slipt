@@ -14,11 +14,14 @@ import {
 } from "react-native";
 import { API_BASE_URL } from "../src/api/client";
 import { useAuth } from "../src/auth/AuthContext";
+import { useAppTheme } from "../src/theme/ThemeContext";
 
 type AuthMode = "login" | "register";
 
 export default function LoginScreen() {
   const { signIn, signUp } = useAuth();
+  const { colors } = useAppTheme();
+
   const [mode, setMode] = useState<AuthMode>("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -71,35 +74,44 @@ export default function LoginScreen() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : undefined}
-      style={styles.screen}
+      style={[styles.screen, { backgroundColor: colors.bg }]}
     >
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.hero}>
-          <View style={styles.logoBadge}>
+          <View style={[styles.logoBadge, { backgroundColor: colors.primary }]}>
             <Ionicons name="receipt" size={30} color="#FFFFFF" />
           </View>
-          <Text style={styles.brand}>Slipt</Text>
-          <Text style={styles.tagline}>
+          <Text style={[styles.brand, { color: colors.text }]}>Slipt</Text>
+          <Text style={[styles.tagline, { color: colors.textMuted }]}>
             Track what you borrowed. Check it off with proof.
           </Text>
         </View>
 
-        <View style={styles.card}>
-          <View style={styles.modeRow}>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
+          <View style={[styles.modeRow, { backgroundColor: colors.cardAlt }]}>
             <Pressable
               style={[
                 styles.modeTab,
-                mode === "login" && styles.modeTabActive,
+                mode === "login" && { backgroundColor: colors.card },
               ]}
               onPress={() => setMode("login")}
             >
               <Text
                 style={[
                   styles.modeTabText,
-                  mode === "login" && styles.modeTabTextActive,
+                  {
+                    color:
+                      mode === "login" ? colors.primary : colors.textMuted,
+                    fontWeight: mode === "login" ? "700" : "600",
+                  },
                 ]}
               >
                 Sign In
@@ -108,14 +120,18 @@ export default function LoginScreen() {
             <Pressable
               style={[
                 styles.modeTab,
-                mode === "register" && styles.modeTabActive,
+                mode === "register" && { backgroundColor: colors.card },
               ]}
               onPress={() => setMode("register")}
             >
               <Text
                 style={[
                   styles.modeTabText,
-                  mode === "register" && styles.modeTabTextActive,
+                  {
+                    color:
+                      mode === "register" ? colors.primary : colors.textMuted,
+                    fontWeight: mode === "register" ? "700" : "600",
+                  },
                 ]}
               >
                 Create Account
@@ -125,10 +141,20 @@ export default function LoginScreen() {
 
           {mode === "register" ? (
             <>
-              <Text style={styles.inputLabel}>Name</Text>
+              <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+                Name
+              </Text>
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.inputBg,
+                    borderColor: colors.border,
+                    color: colors.text,
+                  },
+                ]}
                 placeholder="e.g. Zawawi"
+                placeholderTextColor={colors.textSubtle}
                 autoCapitalize="words"
                 value={name}
                 onChangeText={setName}
@@ -136,10 +162,20 @@ export default function LoginScreen() {
             </>
           ) : null}
 
-          <Text style={styles.inputLabel}>Email</Text>
+          <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+            Email
+          </Text>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              {
+                backgroundColor: colors.inputBg,
+                borderColor: colors.border,
+                color: colors.text,
+              },
+            ]}
             placeholder="you@example.com"
+            placeholderTextColor={colors.textSubtle}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
@@ -147,12 +183,20 @@ export default function LoginScreen() {
             onChangeText={setEmail}
           />
 
-          <Text style={styles.inputLabel}>
+          <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
             {mode === "register" ? "Password (min 8 characters)" : "Password"}
           </Text>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              {
+                backgroundColor: colors.inputBg,
+                borderColor: colors.border,
+                color: colors.text,
+              },
+            ]}
             placeholder="Enter password"
+            placeholderTextColor={colors.textSubtle}
             secureTextEntry
             autoCapitalize="none"
             autoCorrect={false}
@@ -162,7 +206,11 @@ export default function LoginScreen() {
           />
 
           <Pressable
-            style={[styles.primaryBtn, submitting && styles.btnDisabled]}
+            style={[
+              styles.primaryBtn,
+              { backgroundColor: colors.primary },
+              submitting && styles.btnDisabled,
+            ]}
             onPress={() => void handleSubmit()}
             disabled={submitting}
           >
@@ -176,14 +224,16 @@ export default function LoginScreen() {
           </Pressable>
         </View>
 
-        <Text style={styles.serverHint}>Server: {API_BASE_URL}</Text>
+        <Text style={[styles.serverHint, { color: colors.textSubtle }]}>
+          Server: {API_BASE_URL}
+        </Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#F8FAFC" },
+  screen: { flex: 1 },
   scrollContent: {
     flexGrow: 1,
     justifyContent: "center",
@@ -197,7 +247,6 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 18,
-    backgroundColor: "#0F766E",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 12,
@@ -205,25 +254,20 @@ const styles = StyleSheet.create({
   brand: {
     fontSize: 30,
     fontWeight: "800",
-    color: "#0F172A",
     letterSpacing: -0.5,
   },
   tagline: {
     fontSize: 14,
-    color: "#475569",
     marginTop: 4,
     textAlign: "center",
   },
   card: {
-    backgroundColor: "#FFFFFF",
     borderRadius: 18,
     padding: 20,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
   },
   modeRow: {
     flexDirection: "row",
-    backgroundColor: "#F1F5F9",
     borderRadius: 12,
     padding: 4,
     marginBottom: 14,
@@ -234,37 +278,23 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     alignItems: "center",
   },
-  modeTabActive: {
-    backgroundColor: "#FFFFFF",
-  },
   modeTabText: {
     fontSize: 14,
-    fontWeight: "600",
-    color: "#64748B",
-  },
-  modeTabTextActive: {
-    color: "#0F766E",
-    fontWeight: "700",
   },
   inputLabel: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#334155",
     marginBottom: 6,
     marginTop: 10,
   },
   input: {
     borderWidth: 1,
-    borderColor: "#CBD5E1",
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 11,
     fontSize: 15,
-    color: "#0F172A",
-    backgroundColor: "#F8FAFC",
   },
   primaryBtn: {
-    backgroundColor: "#0F766E",
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: "center",
@@ -281,7 +311,6 @@ const styles = StyleSheet.create({
   serverHint: {
     textAlign: "center",
     fontSize: 11,
-    color: "#94A3B8",
     marginTop: 18,
   },
 });

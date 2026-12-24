@@ -7,6 +7,7 @@ import { getDefaultBucket, HttpError, pool } from "../db";
 import {
   createPresignedDownloadUrl,
   createPresignedUploadUrl,
+  putStoredObject,
 } from "../storage";
 
 export const receiptsRouter = Router();
@@ -139,6 +140,94 @@ receiptsRouter.get(
         throw new HttpError(404, "RECEIPT_NOT_FOUND", "Receipt not found");
       }
       const receipt = await serializeReceipt(result.rows[0], req.get("host"));
+      res.json({ receipt });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const uploadReceiptFileSchema = z.object({
+  base64: z.string().min(1, "Receipt image data is required"),
+});
+
+const MAX_RECEIPT_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+receiptsRouter.put(
+  "/:id/file",
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const authUser = getAuthUser(req);
+      const receiptId = uuidSchema.parse(req.params.id);
+      const payload = uploadReceiptFileSchema.parse(req.body);
+
+      const cleanedBase64 = payload.base64
+        .replace(/^data:[^;]+;base64,/, "")
+        .replace(/\s+/g, "");
+      const buffer = Buffer.from(cleanedBase64, "base64");
+
+      if (buffer.length === 0) {
+        throw new HttpError(
+          400,
+          "EMPTY_RECEIPT_FILE",
+          "Decoded receipt image is empty"
+        );
+      }
+      if (buffer.length > MAX_RECEIPT_UPLOAD_BYTES) {
+        throw new HttpError(
+          400,
+          "RECEIPT_TOO_LARGE",
+          "Receipt image exceeds the 10 MB upload limit"
+        );
+      }
+
+      const existing = await pool.query<ReceiptRow>(
+        `SELECT
+           id,
+           friend_id,
+           bucket,
+           object_key,
+           original_filename,
+           mime_type,
+           size_bytes,
+           sha256,
+           uploaded_at,
+           created_at
+         FROM receipts
+         WHERE id = $1 AND user_id = $2`,
+        [receiptId, authUser.id]
+      );
+      if (existing.rows.length === 0) {
+        throw new HttpError(404, "RECEIPT_NOT_FOUND", "Receipt not found");
+      }
+
+      const row = existing.rows[0];
+      await putStoredObject({
+        bucket: row.bucket,
+        objectKey: row.object_key,
+        body: buffer,
+        mimeType: row.mime_type,
+      });
+
+      const updated = await pool.query<ReceiptRow>(
+        `UPDATE receipts
+         SET size_bytes = $1, uploaded_at = NOW()
+         WHERE id = $2 AND user_id = $3
+         RETURNING
+           id,
+           friend_id,
+           bucket,
+           object_key,
+           original_filename,
+           mime_type,
+           size_bytes,
+           sha256,
+           uploaded_at,
+           created_at`,
+        [buffer.length, receiptId, authUser.id]
+      );
+
+      const receipt = await serializeReceipt(updated.rows[0], req.get("host"));
       res.json({ receipt });
     } catch (err) {
       next(err);

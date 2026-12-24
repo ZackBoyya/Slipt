@@ -46,6 +46,7 @@ export interface LinkedReceipt {
   object_key: string | null;
   original_filename: string | null;
   mime_type: string | null;
+  uploaded_at?: string | null;
   preview_url: string | null;
 }
 
@@ -234,6 +235,53 @@ export async function fetchCurrentUser(): Promise<AuthUser> {
   return data.user;
 }
 
+export async function updateProfile(payload: {
+  name: string;
+}): Promise<AuthResponse> {
+  return requestJson<AuthResponse>("/auth/profile", {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function changePassword(payload: {
+  current_password: string;
+  new_password: string;
+}): Promise<void> {
+  await requestJson<{ updated: boolean }>(
+    "/auth/change-password",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    { skipUnauthorizedCallback: true }
+  );
+}
+
+export async function deleteAccount(payload: {
+  password: string;
+}): Promise<void> {
+  await requestJson<{ deleted: boolean }>(
+    "/auth/account",
+    {
+      method: "DELETE",
+      body: JSON.stringify(payload),
+    },
+    { skipUnauthorizedCallback: true }
+  );
+}
+
+export async function checkServerHealth(): Promise<{
+  status: string;
+  timestamp: string;
+}> {
+  return requestJson<{ status: string; timestamp: string }>(
+    "/health",
+    {},
+    { skipUnauthorizedCallback: true }
+  );
+}
+
 export async function listFriends(): Promise<Friend[]> {
   const data = await requestJson<{ friends: Friend[] }>("/friends");
   return data.friends;
@@ -256,6 +304,31 @@ export async function createFriend(payload: {
     body: JSON.stringify(payload),
   });
   return data.friend;
+}
+
+export async function updateFriend(
+  friendId: string,
+  payload: {
+    name: string;
+    phone?: string | null;
+    email?: string | null;
+  }
+): Promise<Friend> {
+  const data = await requestJson<{ friend: Friend }>(
+    `/friends/${encodeURIComponent(friendId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+  return data.friend;
+}
+
+export async function deleteFriend(friendId: string): Promise<void> {
+  await requestJson<{ deleted: boolean }>(
+    `/friends/${encodeURIComponent(friendId)}`,
+    { method: "DELETE" }
+  );
 }
 
 export async function listItems(filters?: {
@@ -286,6 +359,45 @@ export async function createItem(payload: {
     body: JSON.stringify(payload),
   });
   return data.item;
+}
+
+export async function updateItem(
+  itemId: string,
+  payload: {
+    title?: string;
+    amount_cents?: number;
+    note?: string | null;
+  }
+): Promise<DebtItem> {
+  const data = await requestJson<{ item: DebtItem }>(
+    `/items/${encodeURIComponent(itemId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+  return data.item;
+}
+
+export async function deleteItem(itemId: string): Promise<void> {
+  await requestJson<{ deleted: boolean }>(
+    `/items/${encodeURIComponent(itemId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export async function uploadReceiptBase64(
+  receiptId: string,
+  base64: string
+): Promise<ReceiptRecord> {
+  const data = await requestJson<{ receipt: ReceiptRecord }>(
+    `/receipts/${encodeURIComponent(receiptId)}/file`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ base64 }),
+    }
+  );
+  return data.receipt;
 }
 
 export async function registerReceipt(payload: {
