@@ -59,7 +59,11 @@ export default function TabsLayout() {
         options={{
           title: "Friends",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="people" size={size} color={color} />
+            <Ionicons
+              name="people"
+              size={size}
+              color={typeof color === "string" ? color : undefined}
+            />
           ),
         }}
       />
@@ -68,7 +72,11 @@ export default function TabsLayout() {
         options={{
           title: "History",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="receipt" size={size} color={color} />
+            <Ionicons
+              name="receipt"
+              size={size}
+              color={typeof color === "string" ? color : undefined}
+            />
           ),
         }}
       />

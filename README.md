@@ -31,7 +31,7 @@ Full-stack monorepo using **PostgreSQL 17**, **Node.js / TypeScript (Express + Z
 │   │   │       ├── receipts.ts
 │   │   │       └── settlements.ts
 │   │   └── Dockerfile      # Multi-stage Node 22 Alpine with /health HEALTHCHECK
-│   └── mobile/             # Expo SDK 52 + TypeScript + Expo Router
+│   └── mobile/             # Expo SDK 58 + TypeScript + Expo Router
 │       ├── app/
 │       │   ├── _layout.tsx
 │       │   ├── (tabs)/
