@@ -26,7 +26,13 @@ export default function LoginScreen() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  function switchMode(nextMode: AuthMode) {
+    setMode(nextMode);
+    setConfirmPassword("");
+  }
 
   async function handleSubmit() {
     const trimmedEmail = email.trim().toLowerCase();
@@ -44,6 +50,13 @@ export default function LoginScreen() {
       Alert.alert(
         "Password too short",
         "Use at least 8 characters for your password."
+      );
+      return;
+    }
+    if (mode === "register" && password !== confirmPassword) {
+      Alert.alert(
+        "Passwords do not match",
+        "Please make sure both password fields match."
       );
       return;
     }
@@ -82,7 +95,7 @@ export default function LoginScreen() {
       >
         <View style={styles.hero}>
           <View style={[styles.logoBadge, { backgroundColor: colors.primary }]}>
-            <Ionicons name="receipt" size={30} color="#FFFFFF" />
+            <Ionicons name="receipt" size={30} color={colors.onPrimary} />
           </View>
           <Text style={[styles.brand, { color: colors.text }]}>Slipt</Text>
           <Text style={[styles.tagline, { color: colors.textMuted }]}>
@@ -102,14 +115,16 @@ export default function LoginScreen() {
                 styles.modeTab,
                 mode === "login" && { backgroundColor: colors.card },
               ]}
-              onPress={() => setMode("login")}
+              onPress={() => switchMode("login")}
             >
               <Text
                 style={[
                   styles.modeTabText,
                   {
                     color:
-                      mode === "login" ? colors.primary : colors.textMuted,
+                      mode === "login"
+                        ? colors.primaryText
+                        : colors.textMuted,
                     fontWeight: mode === "login" ? "700" : "600",
                   },
                 ]}
@@ -122,14 +137,16 @@ export default function LoginScreen() {
                 styles.modeTab,
                 mode === "register" && { backgroundColor: colors.card },
               ]}
-              onPress={() => setMode("register")}
+              onPress={() => switchMode("register")}
             >
               <Text
                 style={[
                   styles.modeTabText,
                   {
                     color:
-                      mode === "register" ? colors.primary : colors.textMuted,
+                      mode === "register"
+                        ? colors.primaryText
+                        : colors.textMuted,
                     fontWeight: mode === "register" ? "700" : "600",
                   },
                 ]}
@@ -202,8 +219,36 @@ export default function LoginScreen() {
             autoCorrect={false}
             value={password}
             onChangeText={setPassword}
-            onSubmitEditing={() => void handleSubmit()}
+            onSubmitEditing={
+              mode === "login" ? () => void handleSubmit() : undefined
+            }
           />
+
+          {mode === "register" ? (
+            <>
+              <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+                Confirm Password
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.inputBg,
+                    borderColor: colors.border,
+                    color: colors.text,
+                  },
+                ]}
+                placeholder="Re-enter password"
+                placeholderTextColor={colors.textSubtle}
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                onSubmitEditing={() => void handleSubmit()}
+              />
+            </>
+          ) : null}
 
           <Pressable
             style={[
@@ -215,9 +260,11 @@ export default function LoginScreen() {
             disabled={submitting}
           >
             {submitting ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.onPrimary} />
             ) : (
-              <Text style={styles.primaryBtnText}>
+              <Text
+                style={[styles.primaryBtnText, { color: colors.onPrimary }]}
+              >
                 {mode === "login" ? "Sign In" : "Create Account"}
               </Text>
             )}
@@ -301,7 +348,6 @@ const styles = StyleSheet.create({
     marginTop: 22,
   },
   primaryBtnText: {
-    color: "#FFFFFF",
     fontSize: 15,
     fontWeight: "700",
   },

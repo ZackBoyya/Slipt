@@ -564,18 +564,45 @@ export default function FriendLedgerScreen() {
         }
         ListHeaderComponent={
           <View style={styles.headerBlock}>
-            <View style={[styles.summaryCard, { backgroundColor: "#0F766E" }]}>
-              <Text style={styles.summaryLabel}>Open Balance</Text>
-              <Text style={styles.summaryAmount}>
+            <View
+              style={[
+                styles.summaryCard,
+                {
+                  backgroundColor: colors.heroBg,
+                  borderColor: colors.heroBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.summaryLabel, { color: colors.heroMuted }]}>
+                Open Balance
+              </Text>
+              <Text style={[styles.summaryAmount, { color: colors.heroText }]}>
                 {formatMyrFromCents(friend?.open_cents ?? 0, defaultCurrency)}
               </Text>
-              <Text style={styles.summaryMeta}>
+              <Text style={[styles.summaryMeta, { color: colors.heroMuted }]}>
                 Tap open or partial items below to settle together with a
                 receipt.
               </Text>
-              <Pressable style={styles.addItemBtn} onPress={openAddItemModal}>
-                <Ionicons name="add-circle-outline" size={18} color="#0F766E" />
-                <Text style={styles.addItemBtnText}>Add Borrowed Item</Text>
+              <Pressable
+                style={[
+                  styles.addItemBtn,
+                  { backgroundColor: colors.heroBtnBg },
+                ]}
+                onPress={openAddItemModal}
+              >
+                <Ionicons
+                  name="add-circle-outline"
+                  size={18}
+                  color={colors.heroBtnText}
+                />
+                <Text
+                  style={[
+                    styles.addItemBtnText,
+                    { color: colors.heroBtnText },
+                  ]}
+                >
+                  Add Borrowed Item
+                </Text>
               </Pressable>
             </View>
 
@@ -713,53 +740,19 @@ export default function FriendLedgerScreen() {
                   </Text>
 
                   <View style={styles.bottomItemMeta}>
-                    <View style={styles.amountsRow}>
-                      <Text
-                        style={[styles.amountMeta, { color: colors.textMuted }]}
-                      >
-                        Total:{" "}
-                        <Text
-                          style={[
-                            styles.amountMetaBold,
-                            { color: colors.text },
-                          ]}
-                        >
-                          {formatMyrFromCents(item.amount_cents, item.currency)}
-                        </Text>
-                      </Text>
-                      <Text
-                        style={[styles.amountMeta, { color: colors.textMuted }]}
-                      >
-                        Paid:{" "}
-                        <Text
-                          style={[
-                            styles.amountMetaBold,
-                            { color: colors.text },
-                          ]}
-                        >
-                          {formatMyrFromCents(
-                            item.allocated_cents,
-                            item.currency
-                          )}
-                        </Text>
-                      </Text>
-                      <Text
-                        style={[styles.amountMeta, { color: colors.textMuted }]}
-                      >
-                        Left:{" "}
-                        <Text
-                          style={[
-                            styles.remainingText,
-                            { color: colors.primaryText },
-                          ]}
-                        >
-                          {formatMyrFromCents(
-                            item.remaining_cents,
-                            item.currency
-                          )}
-                        </Text>
-                      </Text>
-                    </View>
+                    <Text
+                      style={[
+                        styles.itemAmount,
+                        {
+                          color:
+                            item.status === "settled"
+                              ? colors.success
+                              : colors.primaryText,
+                        },
+                      ]}
+                    >
+                      {formatMyrFromCents(item.amount_cents, item.currency)}
+                    </Text>
 
                     <View style={styles.itemActions}>
                       <Pressable
@@ -1299,20 +1292,19 @@ const styles = StyleSheet.create({
   headerBlock: { marginBottom: 12 },
   summaryCard: {
     borderRadius: 16,
+    borderWidth: 1,
     padding: 18,
     marginBottom: 14,
   },
-  summaryLabel: { color: "#CCFBF1", fontSize: 13, fontWeight: "600" },
+  summaryLabel: { fontSize: 13, fontWeight: "600" },
   summaryAmount: {
-    color: "#FFFFFF",
     fontSize: 30,
     fontWeight: "800",
     marginTop: 4,
   },
-  summaryMeta: { color: "#CCFBF1", fontSize: 13, marginTop: 6 },
+  summaryMeta: { fontSize: 13, marginTop: 6 },
   addItemBtn: {
     marginTop: 14,
-    backgroundColor: "#FFFFFF",
     borderRadius: 10,
     paddingVertical: 10,
     paddingHorizontal: 14,
@@ -1321,7 +1313,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
   },
-  addItemBtnText: { color: "#0F766E", fontWeight: "700", fontSize: 14 },
+  addItemBtnText: { fontWeight: "700", fontSize: 14 },
   filterRow: { flexDirection: "row", gap: 8, marginBottom: 10 },
   filterPill: {
     paddingHorizontal: 14,
@@ -1372,15 +1364,7 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 8,
   },
-  amountsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
-    flex: 1,
-  },
-  amountMeta: { fontSize: 12 },
-  amountMetaBold: { fontWeight: "700" },
-  remainingText: { fontWeight: "800" },
+  itemAmount: { fontSize: 15, fontWeight: "800" },
   itemActions: { flexDirection: "row", gap: 6 },
   smallIconBtn: {
     width: 28,

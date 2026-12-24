@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import Constants from "expo-constants";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -9,39 +9,30 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
-import {
-  API_BASE_URL,
-  changePassword,
-  checkServerHealth,
-  listFriends,
-  listItems,
-} from "../src/api/client";
+import { changePassword } from "../src/api/client";
 import { useAuth } from "../src/auth/AuthContext";
 import {
   SupportedCurrency,
   ThemeMode,
   useAppTheme,
 } from "../src/theme/ThemeContext";
-import { formatMyrFromCents, formatShortDate } from "../src/utils/currency";
 
-const THEME_OPTIONS: Array<{ key: ThemeMode; label: string; icon: "sunny-outline" | "moon-outline" | "phone-portrait-outline" }> = [
+const THEME_OPTIONS: Array<{
+  key: ThemeMode;
+  label: string;
+  icon: "sunny-outline" | "moon-outline" | "phone-portrait-outline";
+}> = [
   { key: "light", label: "Light", icon: "sunny-outline" },
   { key: "dark", label: "Dark", icon: "moon-outline" },
   { key: "system", label: "System", icon: "phone-portrait-outline" },
 ];
 
 const CURRENCY_OPTIONS: SupportedCurrency[] = ["MYR", "SGD", "USD"];
-
-function csvEscape(value: string): string {
-  const safe = value.replace(/"/g, '""');
-  return `"${safe}"`;
-}
 
 export default function SettingsScreen() {
   const { user, signOut, updateDisplayName, removeAccount } = useAuth();
@@ -53,28 +44,27 @@ export default function SettingsScreen() {
     setDefaultCurrency,
   } = useAppTheme();
 
-  const [displayName, setDisplayName] = useState(user?.name ?? "");
+  const [nameModalOpen, setNameModalOpen] = useState(false);
+  const [nameInput, setNameInput] = useState("");
   const [savingName, setSavingName] = useState(false);
 
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const [deletingAccount, setDeletingAccount] = useState(false);
 
-  const [exporting, setExporting] = useState(false);
-  const [checkingServer, setCheckingServer] = useState(false);
-  const [serverStatus, setServerStatus] = useState<string | null>(null);
-
-  useEffect(() => {
-    setDisplayName(user?.name ?? "");
-  }, [user?.name]);
+  function openEditNameModal() {
+    setNameInput(user?.name ?? "");
+    setNameModalOpen(true);
+  }
 
   async function handleSaveName() {
-    const trimmed = displayName.trim();
+    const trimmed = nameInput.trim();
     if (!trimmed) {
       Alert.alert("Name required", "Display name cannot be empty.");
       return;
@@ -82,6 +72,7 @@ export default function SettingsScreen() {
     setSavingName(true);
     try {
       await updateDisplayName(trimmed);
+      setNameModalOpen(false);
       Alert.alert("Profile updated", "Your display name has been saved.");
     } catch (err) {
       Alert.alert(
@@ -91,6 +82,13 @@ export default function SettingsScreen() {
     } finally {
       setSavingName(false);
     }
+  }
+
+  function openPasswordModal() {
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmNewPassword("");
+    setPasswordModalOpen(true);
   }
 
   async function handleChangePassword() {
@@ -105,6 +103,13 @@ export default function SettingsScreen() {
       );
       return;
     }
+    if (newPassword !== confirmNewPassword) {
+      Alert.alert(
+        "Passwords do not match",
+        "Please make sure both new password fields match."
+      );
+      return;
+    }
     setSavingPassword(true);
     try {
       await changePassword({
@@ -113,6 +118,7 @@ export default function SettingsScreen() {
       });
       setCurrentPassword("");
       setNewPassword("");
+      setConfirmNewPassword("");
       setPasswordModalOpen(false);
       Alert.alert("Password updated", "Your password has been changed.");
     } catch (err) {
@@ -122,74 +128,6 @@ export default function SettingsScreen() {
       );
     } finally {
       setSavingPassword(false);
-    }
-  }
-
-  async function handleExportCsv() {
-    setExporting(true);
-    try {
-      const [friends, items] = await Promise.all([listFriends(), listItems()]);
-      const header = [
-        "Friend",
-        "Item",
-        "Status",
-        "Currency",
-        "Total",
-        "Paid",
-        "Remaining",
-        "Borrowed Date",
-        "Settled Date",
-        "Note",
-      ].join(",");
-
-      const rows = items.map((item) =>
-        [
-          csvEscape(item.friend_name),
-          csvEscape(item.title),
-          csvEscape(item.status),
-          csvEscape(item.currency),
-          csvEscape(formatMyrFromCents(item.amount_cents, item.currency)),
-          csvEscape(formatMyrFromCents(item.allocated_cents, item.currency)),
-          csvEscape(formatMyrFromCents(item.remaining_cents, item.currency)),
-          csvEscape(formatShortDate(item.borrowed_at)),
-          csvEscape(formatShortDate(item.settled_at)),
-          csvEscape(item.note ?? ""),
-        ].join(",")
-      );
-
-      const openTotalCents = friends.reduce((sum, f) => sum + f.open_cents, 0);
-      const report = [
-        `Slipt Ledger Export (${formatMyrFromCents(openTotalCents, defaultCurrency)} open)`,
-        header,
-        ...rows,
-      ].join("\n");
-
-      await Share.share({
-        title: "Slipt Ledger Export",
-        message: report,
-      });
-    } catch (err) {
-      Alert.alert(
-        "Export failed",
-        err instanceof Error ? err.message : "Could not export ledger"
-      );
-    } finally {
-      setExporting(false);
-    }
-  }
-
-  async function handleCheckServer() {
-    setCheckingServer(true);
-    setServerStatus(null);
-    try {
-      const res = await checkServerHealth();
-      setServerStatus(`Online (${res.status}) · ${formatShortDate(res.timestamp)}`);
-    } catch (err) {
-      setServerStatus(
-        err instanceof Error ? `Offline: ${err.message}` : "Offline"
-      );
-    } finally {
-      setCheckingServer(false);
     }
   }
 
@@ -227,8 +165,6 @@ export default function SettingsScreen() {
   }
 
   const appVersion = Constants.expoConfig?.version ?? "1.0.0";
-  const nameChanged =
-    displayName.trim().length > 0 && displayName.trim() !== (user?.name ?? "");
 
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
@@ -259,41 +195,24 @@ export default function SettingsScreen() {
                 {user?.email || "—"}
               </Text>
             </View>
-          </View>
-
-          <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-            Display Name
-          </Text>
-          <View style={styles.inlineRow}>
-            <TextInput
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Edit display name"
+              hitSlop={8}
               style={[
-                styles.input,
-                styles.inlineInput,
+                styles.editProfileBtn,
                 {
-                  backgroundColor: colors.inputBg,
+                  backgroundColor: colors.cardAlt,
                   borderColor: colors.border,
-                  color: colors.text,
                 },
               ]}
-              placeholder="Your name"
-              placeholderTextColor={colors.textSubtle}
-              value={displayName}
-              onChangeText={setDisplayName}
-            />
-            <Pressable
-              style={[
-                styles.saveSmallBtn,
-                { backgroundColor: colors.primary },
-                (!nameChanged || savingName) && styles.btnDisabled,
-              ]}
-              disabled={!nameChanged || savingName}
-              onPress={() => void handleSaveName()}
+              onPress={openEditNameModal}
             >
-              {savingName ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <Text style={styles.saveSmallBtnText}>Save</Text>
-              )}
+              <Ionicons
+                name="create-outline"
+                size={18}
+                color={colors.primaryText}
+              />
             </Pressable>
           </View>
         </View>
@@ -308,15 +227,12 @@ export default function SettingsScreen() {
             { backgroundColor: colors.card, borderColor: colors.border },
           ]}
         >
-          <Pressable
-            style={styles.actionRow}
-            onPress={() => setPasswordModalOpen(true)}
-          >
+          <Pressable style={styles.actionRow} onPress={openPasswordModal}>
             <View style={styles.actionLeft}>
               <Ionicons
                 name="lock-closed-outline"
                 size={20}
-                color={colors.primary}
+                color={colors.primaryText}
               />
               <Text style={[styles.actionText, { color: colors.text }]}>
                 Change Password
@@ -340,7 +256,12 @@ export default function SettingsScreen() {
             { backgroundColor: colors.card, borderColor: colors.border },
           ]}
         >
-          <Text style={[styles.inputLabel, { color: colors.textMuted, marginTop: 0 }]}>
+          <Text
+            style={[
+              styles.inputLabel,
+              { color: colors.textMuted, marginTop: 0 },
+            ]}
+          >
             Theme
           </Text>
           <View
@@ -363,13 +284,13 @@ export default function SettingsScreen() {
                   <Ionicons
                     name={option.icon}
                     size={16}
-                    color={active ? colors.primary : colors.textMuted}
+                    color={active ? colors.primaryText : colors.textMuted}
                   />
                   <Text
                     style={[
                       styles.segmentText,
                       {
-                        color: active ? colors.primary : colors.textMuted,
+                        color: active ? colors.primaryText : colors.textMuted,
                         fontWeight: active ? "700" : "600",
                       },
                     ]}
@@ -405,7 +326,7 @@ export default function SettingsScreen() {
                     style={[
                       styles.segmentText,
                       {
-                        color: active ? colors.primary : colors.textMuted,
+                        color: active ? colors.primaryText : colors.textMuted,
                         fontWeight: active ? "700" : "600",
                       },
                     ]}
@@ -416,77 +337,6 @@ export default function SettingsScreen() {
               );
             })}
           </View>
-        </View>
-
-        {/* Data & Server Section */}
-        <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
-          DATA & SERVER
-        </Text>
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
-          <Pressable
-            style={[styles.actionRow, styles.rowBorder, { borderBottomColor: colors.border }]}
-            onPress={() => void handleExportCsv()}
-            disabled={exporting}
-          >
-            <View style={styles.actionLeft}>
-              <Ionicons
-                name="download-outline"
-                size={20}
-                color={colors.primary}
-              />
-              <Text style={[styles.actionText, { color: colors.text }]}>
-                Export Ledger Summary (CSV)
-              </Text>
-            </View>
-            {exporting ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Ionicons
-                name="share-outline"
-                size={18}
-                color={colors.textSubtle}
-              />
-            )}
-          </Pressable>
-
-          <Pressable
-            style={styles.actionRow}
-            onPress={() => void handleCheckServer()}
-            disabled={checkingServer}
-          >
-            <View style={styles.actionLeft}>
-              <Ionicons
-                name="cloud-done-outline"
-                size={20}
-                color={colors.primary}
-              />
-              <View style={styles.serverInfo}>
-                <Text style={[styles.actionText, { color: colors.text }]}>
-                  Test Server Connection
-                </Text>
-                <Text
-                  style={[styles.serverUrl, { color: colors.textMuted }]}
-                  numberOfLines={1}
-                >
-                  {serverStatus || API_BASE_URL}
-                </Text>
-              </View>
-            </View>
-            {checkingServer ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Ionicons
-                name="refresh-outline"
-                size={18}
-                color={colors.textSubtle}
-              />
-            )}
-          </Pressable>
         </View>
 
         {/* Account Actions */}
@@ -500,7 +350,11 @@ export default function SettingsScreen() {
           ]}
         >
           <Pressable
-            style={[styles.actionRow, styles.rowBorder, { borderBottomColor: colors.border }]}
+            style={[
+              styles.actionRow,
+              styles.rowBorder,
+              { borderBottomColor: colors.border },
+            ]}
             onPress={confirmSignOut}
           >
             <View style={styles.actionLeft}>
@@ -542,6 +396,73 @@ export default function SettingsScreen() {
         </Text>
       </ScrollView>
 
+      {/* Edit Display Name Modal */}
+      <Modal
+        visible={nameModalOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setNameModalOpen(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
+        >
+          <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>
+                Edit Display Name
+              </Text>
+              <Pressable onPress={() => setNameModalOpen(false)}>
+                <Ionicons name="close" size={24} color={colors.textMuted} />
+              </Pressable>
+            </View>
+
+            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+              Display Name
+            </Text>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: colors.inputBg,
+                  borderColor: colors.border,
+                  color: colors.text,
+                },
+              ]}
+              placeholder="Your name"
+              placeholderTextColor={colors.textSubtle}
+              autoCapitalize="words"
+              value={nameInput}
+              onChangeText={setNameInput}
+              autoFocus
+            />
+
+            <Pressable
+              style={[
+                styles.primaryButton,
+                { backgroundColor: colors.primary },
+                savingName && styles.btnDisabled,
+              ]}
+              disabled={savingName}
+              onPress={() => void handleSaveName()}
+            >
+              {savingName ? (
+                <ActivityIndicator color={colors.onPrimary} />
+              ) : (
+                <Text
+                  style={[
+                    styles.primaryButtonText,
+                    { color: colors.onPrimary },
+                  ]}
+                >
+                  Save Name
+                </Text>
+              )}
+            </Pressable>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
       {/* Change Password Modal */}
       <Modal
         visible={passwordModalOpen}
@@ -553,9 +474,7 @@ export default function SettingsScreen() {
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
         >
-          <View
-            style={[styles.modalCard, { backgroundColor: colors.card }]}
-          >
+          <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>
                 Change Password
@@ -605,6 +524,26 @@ export default function SettingsScreen() {
               onChangeText={setNewPassword}
             />
 
+            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+              Confirm New Password
+            </Text>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: colors.inputBg,
+                  borderColor: colors.border,
+                  color: colors.text,
+                },
+              ]}
+              placeholder="Re-enter new password"
+              placeholderTextColor={colors.textSubtle}
+              secureTextEntry
+              autoCapitalize="none"
+              value={confirmNewPassword}
+              onChangeText={setConfirmNewPassword}
+            />
+
             <Pressable
               style={[
                 styles.primaryButton,
@@ -615,9 +554,16 @@ export default function SettingsScreen() {
               onPress={() => void handleChangePassword()}
             >
               {savingPassword ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color={colors.onPrimary} />
               ) : (
-                <Text style={styles.primaryButtonText}>Update Password</Text>
+                <Text
+                  style={[
+                    styles.primaryButtonText,
+                    { color: colors.onPrimary },
+                  ]}
+                >
+                  Update Password
+                </Text>
               )}
             </Pressable>
           </View>
@@ -635,9 +581,7 @@ export default function SettingsScreen() {
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
         >
-          <View
-            style={[styles.modalCard, { backgroundColor: colors.card }]}
-          >
+          <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.danger }]}>
                 Delete Account
@@ -717,7 +661,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    marginBottom: 6,
   },
   avatar: {
     width: 48,
@@ -730,13 +673,20 @@ const styles = StyleSheet.create({
   profileInfo: { flex: 1 },
   profileName: { fontSize: 17, fontWeight: "700" },
   profileEmail: { fontSize: 13, marginTop: 2 },
+  editProfileBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   inputLabel: {
     fontSize: 12,
     fontWeight: "600",
     marginTop: 12,
     marginBottom: 6,
   },
-  inlineRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   input: {
     borderWidth: 1,
     borderRadius: 10,
@@ -744,16 +694,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     fontSize: 15,
   },
-  inlineInput: { flex: 1 },
-  saveSmallBtn: {
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    alignItems: "center",
-    justifyContent: "center",
-    minWidth: 68,
-  },
-  saveSmallBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
   actionRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -766,8 +706,6 @@ const styles = StyleSheet.create({
   },
   actionLeft: { flexDirection: "row", alignItems: "center", gap: 12, flex: 1 },
   actionText: { fontSize: 15, fontWeight: "600" },
-  serverInfo: { flex: 1 },
-  serverUrl: { fontSize: 12, marginTop: 2 },
   segmentRow: {
     flexDirection: "row",
     borderRadius: 12,

@@ -18,10 +18,8 @@ import {
 import {
   API_BASE_URL,
   createFriend,
-  deleteFriend,
   Friend,
   listFriends,
-  updateFriend,
 } from "../../src/api/client";
 import { useAppTheme } from "../../src/theme/ThemeContext";
 import { formatMyrFromCents } from "../../src/utils/currency";
@@ -37,7 +35,6 @@ export default function FriendsScreen() {
   const [searchQuery, setSearchQuery] = useState("");
 
   const [modalVisible, setModalVisible] = useState(false);
-  const [editingFriend, setEditingFriend] = useState<Friend | null>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -74,12 +71,7 @@ export default function FriendsScreen() {
     if (!q) {
       return friends;
     }
-    return friends.filter((f) => {
-      const inName = f.name.toLowerCase().includes(q);
-      const inPhone = f.phone ? f.phone.toLowerCase().includes(q) : false;
-      const inEmail = f.email ? f.email.toLowerCase().includes(q) : false;
-      return inName || inPhone || inEmail;
-    });
+    return friends.filter((f) => f.name.toLowerCase().includes(q));
   }, [friends, searchQuery]);
 
   const totalOpenCents = useMemo(
@@ -93,18 +85,9 @@ export default function FriendsScreen() {
   );
 
   function openAddModal() {
-    setEditingFriend(null);
     setName("");
     setPhone("");
     setEmail("");
-    setModalVisible(true);
-  }
-
-  function openEditModal(friend: Friend) {
-    setEditingFriend(friend);
-    setName(friend.name);
-    setPhone(friend.phone ?? "");
-    setEmail(friend.email ?? "");
     setModalVisible(true);
   }
 
@@ -117,21 +100,12 @@ export default function FriendsScreen() {
 
     setSubmitting(true);
     try {
-      if (editingFriend) {
-        await updateFriend(editingFriend.id, {
-          name: trimmedName,
-          phone: phone.trim() || null,
-          email: email.trim() || null,
-        });
-      } else {
-        await createFriend({
-          name: trimmedName,
-          phone: phone.trim() || undefined,
-          email: email.trim() || undefined,
-        });
-      }
+      await createFriend({
+        name: trimmedName,
+        phone: phone.trim() || undefined,
+        email: email.trim() || undefined,
+      });
       setModalVisible(false);
-      setEditingFriend(null);
       setName("");
       setPhone("");
       setEmail("");
@@ -139,39 +113,10 @@ export default function FriendsScreen() {
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Unable to save friend";
-      Alert.alert("Could not save friend", message);
+      Alert.alert("Could not add friend", message);
     } finally {
       setSubmitting(false);
     }
-  }
-
-  function confirmDeleteFriend(friend: Friend) {
-    Alert.alert(
-      "Delete Friend",
-      `Delete ${friend.name} and all their borrowed items and settlements? This cannot be undone.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            void (async () => {
-              try {
-                await deleteFriend(friend.id);
-                await loadFriends(true);
-              } catch (err) {
-                Alert.alert(
-                  "Delete failed",
-                  err instanceof Error
-                    ? err.message
-                    : "Unable to delete friend"
-                );
-              }
-            })();
-          },
-        },
-      ]
-    );
   }
 
   return (
@@ -191,20 +136,30 @@ export default function FriendsScreen() {
         ListHeaderComponent={
           <View style={styles.headerBlock}>
             <View
-              style={[styles.summaryCard, { backgroundColor: "#0F766E" }]}
+              style={[
+                styles.summaryCard,
+                {
+                  backgroundColor: colors.heroBg,
+                  borderColor: colors.heroBorder,
+                },
+              ]}
             >
-              <Text style={styles.brandTag}>SLIPT</Text>
-              <Text style={styles.tagline}>
+              <Text style={[styles.brandTag, { color: colors.heroTag }]}>
+                SLIPT
+              </Text>
+              <Text style={[styles.tagline, { color: colors.heroMuted }]}>
                 Track what you borrowed. Check it off with proof.
               </Text>
-              <View style={styles.divider} />
-              <Text style={styles.summaryLabel}>
+              <View
+                style={[styles.divider, { backgroundColor: colors.heroDivider }]}
+              />
+              <Text style={[styles.summaryLabel, { color: colors.heroMuted }]}>
                 Net Open Balance ({defaultCurrency})
               </Text>
-              <Text style={styles.summaryAmount}>
+              <Text style={[styles.summaryAmount, { color: colors.heroText }]}>
                 {formatMyrFromCents(totalOpenCents, defaultCurrency)}
               </Text>
-              <Text style={styles.summaryMeta}>
+              <Text style={[styles.summaryMeta, { color: colors.heroMuted }]}>
                 {openItemsTotal} open{" "}
                 {openItemsTotal === 1 ? "item" : "items"} across{" "}
                 {friends.length} {friends.length === 1 ? "friend" : "friends"}
@@ -219,8 +174,12 @@ export default function FriendsScreen() {
                 style={[styles.addButton, { backgroundColor: colors.primary }]}
                 onPress={openAddModal}
               >
-                <Ionicons name="add" size={18} color="#FFFFFF" />
-                <Text style={styles.addButtonText}>Add Friend</Text>
+                <Ionicons name="add" size={18} color={colors.onPrimary} />
+                <Text
+                  style={[styles.addButtonText, { color: colors.onPrimary }]}
+                >
+                  Add Friend
+                </Text>
               </Pressable>
             </View>
 
@@ -240,7 +199,7 @@ export default function FriendsScreen() {
               />
               <TextInput
                 style={[styles.searchInput, { color: colors.text }]}
-                placeholder="Search friends by name, phone, or email..."
+                placeholder="Search friends by name..."
                 placeholderTextColor={colors.textSubtle}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
@@ -311,7 +270,7 @@ export default function FriendsScreen() {
                     }`}
               </Text>
             </View>
-            <View style={styles.rightCluster}>
+            <View style={styles.balanceColumn}>
               <Text
                 style={[
                   styles.friendBalance,
@@ -323,38 +282,11 @@ export default function FriendsScreen() {
               >
                 {formatMyrFromCents(item.open_cents, defaultCurrency)}
               </Text>
-              <View style={styles.rowActions}>
-                <Pressable
-                  hitSlop={6}
-                  accessibilityLabel={`Edit ${item.name}`}
-                  style={[
-                    styles.iconBtn,
-                    { backgroundColor: colors.cardAlt },
-                  ]}
-                  onPress={() => openEditModal(item)}
-                >
-                  <Ionicons
-                    name="create-outline"
-                    size={16}
-                    color={colors.primary}
-                  />
-                </Pressable>
-                <Pressable
-                  hitSlop={6}
-                  accessibilityLabel={`Delete ${item.name}`}
-                  style={[
-                    styles.iconBtn,
-                    { backgroundColor: colors.dangerSoft },
-                  ]}
-                  onPress={() => confirmDeleteFriend(item)}
-                >
-                  <Ionicons
-                    name="trash-outline"
-                    size={16}
-                    color={colors.danger}
-                  />
-                </Pressable>
-              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={16}
+                color={colors.textSubtle}
+              />
             </View>
           </Pressable>
         )}
@@ -377,7 +309,7 @@ export default function FriendsScreen() {
                 No matching friends
               </Text>
               <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                No friends matched &ldquo;{searchQuery.trim()}&rdquo;.
+                No friends named &ldquo;{searchQuery.trim()}&rdquo;.
               </Text>
             </View>
           ) : (
@@ -412,7 +344,7 @@ export default function FriendsScreen() {
           <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>
-                {editingFriend ? "Edit Friend" : "Add Friend"}
+                Add Friend
               </Text>
               <Pressable onPress={() => setModalVisible(false)}>
                 <Ionicons name="close" size={24} color={colors.textMuted} />
@@ -487,10 +419,15 @@ export default function FriendsScreen() {
               disabled={submitting}
             >
               {submitting ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color={colors.onPrimary} />
               ) : (
-                <Text style={styles.primaryButtonText}>
-                  {editingFriend ? "Update Friend" : "Save Friend"}
+                <Text
+                  style={[
+                    styles.primaryButtonText,
+                    { color: colors.onPrimary },
+                  ]}
+                >
+                  Save Friend
                 </Text>
               )}
             </Pressable>
@@ -507,38 +444,33 @@ const styles = StyleSheet.create({
   headerBlock: { marginBottom: 8 },
   summaryCard: {
     borderRadius: 18,
+    borderWidth: 1,
     padding: 20,
     marginBottom: 18,
   },
   brandTag: {
-    color: "#99F6E4",
     fontWeight: "800",
     fontSize: 12,
     letterSpacing: 1.8,
   },
   tagline: {
-    color: "#ECFDF5",
     fontSize: 13,
     marginTop: 4,
   },
   divider: {
     height: 1,
-    backgroundColor: "rgba(255,255,255,0.2)",
     marginVertical: 14,
   },
   summaryLabel: {
-    color: "#CCFBF1",
     fontSize: 13,
     fontWeight: "600",
   },
   summaryAmount: {
-    color: "#FFFFFF",
     fontSize: 32,
     fontWeight: "800",
     marginTop: 4,
   },
   summaryMeta: {
-    color: "#CCFBF1",
     fontSize: 13,
     marginTop: 6,
   },
@@ -557,7 +489,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     gap: 4,
   },
-  addButtonText: { color: "#FFFFFF", fontWeight: "700", fontSize: 13 },
+  addButtonText: { fontWeight: "700", fontSize: 13 },
   searchBox: {
     flexDirection: "row",
     alignItems: "center",
@@ -603,16 +535,8 @@ const styles = StyleSheet.create({
   friendInfo: { flex: 1, paddingRight: 8 },
   friendName: { fontSize: 16, fontWeight: "700" },
   friendMeta: { fontSize: 13, marginTop: 2 },
-  rightCluster: { alignItems: "flex-end", gap: 6 },
+  balanceColumn: { alignItems: "flex-end", gap: 4 },
   friendBalance: { fontSize: 15, fontWeight: "800" },
-  rowActions: { flexDirection: "row", gap: 6 },
-  iconBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   emptyState: {
     alignItems: "center",
     justifyContent: "center",
@@ -658,6 +582,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 20,
   },
-  primaryButtonText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
+  primaryButtonText: { fontSize: 15, fontWeight: "700" },
   buttonDisabled: { opacity: 0.6 },
 });

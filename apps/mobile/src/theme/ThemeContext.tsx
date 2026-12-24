@@ -23,9 +23,18 @@ export interface ThemeColors {
   border: string;
   inputBg: string;
   primary: string;
+  onPrimary: string;
   primarySoft: string;
   primaryBorder: string;
   primaryText: string;
+  heroBg: string;
+  heroBorder: string;
+  heroTag: string;
+  heroText: string;
+  heroMuted: string;
+  heroDivider: string;
+  heroBtnBg: string;
+  heroBtnText: string;
   danger: string;
   dangerSoft: string;
   dangerBorder: string;
@@ -44,18 +53,27 @@ export interface ThemeColors {
 }
 
 const LIGHT_COLORS: ThemeColors = {
-  bg: "#F8FAFC",
+  bg: "#F6F9F8",
   card: "#FFFFFF",
-  cardAlt: "#F1F5F9",
-  text: "#0F172A",
-  textMuted: "#64748B",
-  textSubtle: "#94A3B8",
-  border: "#E2E8F0",
-  inputBg: "#F8FAFC",
+  cardAlt: "#EDF3F1",
+  text: "#0F1F1C",
+  textMuted: "#566B66",
+  textSubtle: "#8BA09B",
+  border: "#DCE6E3",
+  inputBg: "#F6F9F8",
   primary: "#0F766E",
-  primarySoft: "#F0FDFA",
-  primaryBorder: "#99F6E4",
+  onPrimary: "#FFFFFF",
+  primarySoft: "#E6F6F4",
+  primaryBorder: "#99E6DC",
   primaryText: "#0F766E",
+  heroBg: "#0F766E",
+  heroBorder: "#0D655E",
+  heroTag: "#99F6E4",
+  heroText: "#FFFFFF",
+  heroMuted: "#CCFBF1",
+  heroDivider: "rgba(255, 255, 255, 0.2)",
+  heroBtnBg: "#FFFFFF",
+  heroBtnText: "#0F766E",
   danger: "#B91C1C",
   dangerSoft: "#FEF2F2",
   dangerBorder: "#FECACA",
@@ -70,37 +88,46 @@ const LIGHT_COLORS: ThemeColors = {
   headerBg: "#FFFFFF",
   tabBarBg: "#FFFFFF",
   statusBarStyle: "dark",
-  overlay: "rgba(15, 23, 42, 0.5)",
+  overlay: "rgba(10, 22, 19, 0.5)",
 };
 
 const DARK_COLORS: ThemeColors = {
-  bg: "#0B1120",
-  card: "#1E293B",
-  cardAlt: "#0F172A",
-  text: "#F8FAFC",
-  textMuted: "#94A3B8",
-  textSubtle: "#64748B",
-  border: "#334155",
-  inputBg: "#0F172A",
-  primary: "#14B8A6",
-  primarySoft: "#134E4A",
-  primaryBorder: "#0F766E",
-  primaryText: "#5EEAD4",
+  bg: "#0A1210",
+  card: "#121E1B",
+  cardAlt: "#192925",
+  text: "#ECF5F2",
+  textMuted: "#93ADA6",
+  textSubtle: "#5F7872",
+  border: "#233832",
+  inputBg: "#0D1614",
+  primary: "#0E8A7D",
+  onPrimary: "#FFFFFF",
+  primarySoft: "#142E29",
+  primaryBorder: "#1F4D44",
+  primaryText: "#34D399",
+  heroBg: "#113832",
+  heroBorder: "#1E594F",
+  heroTag: "#5EEAD4",
+  heroText: "#F0FDFA",
+  heroMuted: "#A7F3D0",
+  heroDivider: "rgba(167, 243, 208, 0.16)",
+  heroBtnBg: "#2DD4BF",
+  heroBtnText: "#06241F",
   danger: "#F87171",
-  dangerSoft: "#450A0A",
-  dangerBorder: "#7F1D1D",
+  dangerSoft: "#2C1215",
+  dangerBorder: "#5C2126",
   success: "#34D399",
-  successSoft: "#064E3B",
-  successBorder: "#065F46",
-  successText: "#D1FAE5",
-  warningBg: "#451A03",
-  warningText: "#FCD34D",
-  infoBg: "#172554",
-  infoText: "#93C5FD",
-  headerBg: "#0F172A",
-  tabBarBg: "#0F172A",
+  successSoft: "#0F2E24",
+  successBorder: "#1B4D3E",
+  successText: "#A7F3D0",
+  warningBg: "#2E220D",
+  warningText: "#FBBF24",
+  infoBg: "#102A2E",
+  infoText: "#5EEAD4",
+  headerBg: "#0D1715",
+  tabBarBg: "#0D1715",
   statusBarStyle: "light",
-  overlay: "rgba(2, 6, 23, 0.72)",
+  overlay: "rgba(3, 10, 8, 0.76)",
 };
 
 const THEME_STORAGE_KEY = "slipt.pref.theme";
@@ -208,13 +235,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       defaultCurrency,
       setDefaultCurrency,
     }),
-    [
-      isDark,
-      themeMode,
-      setThemeMode,
-      defaultCurrency,
-      setDefaultCurrency,
-    ]
+    [isDark, themeMode, setThemeMode, defaultCurrency, setDefaultCurrency]
   );
 
   return (

@@ -1,4 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
+import DateTimePicker, {
+  DateTimePickerEvent,
+} from "@react-native-community/datetimepicker";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
@@ -47,23 +50,31 @@ function startOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
-function parseIsoDayBoundary(
-  raw: string,
-  endOfDay: boolean
-): Date | null {
-  const trimmed = raw.trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    return null;
+function endOfDay(date: Date): Date {
+  return new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+    23,
+    59,
+    59,
+    999
+  );
+}
+
+function formatPickerDate(date: Date | null): string {
+  if (!date) {
+    return "Select date";
   }
-  const [y, m, d] = trimmed.split("-").map(Number);
-  const parsed = endOfDay
-    ? new Date(y, m - 1, d, 23, 59, 59, 999)
-    : new Date(y, m - 1, d, 0, 0, 0, 0);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
+  return date.toLocaleDateString("en-MY", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 export default function HistoryScreen() {
-  const { colors, defaultCurrency } = useAppTheme();
+  const { colors, isDark, defaultCurrency } = useAppTheme();
 
   const [items, setItems] = useState<DebtItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,8 +83,9 @@ export default function HistoryScreen() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [datePreset, setDatePreset] = useState<DateFilterPreset>("all");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  const [fromDate, setFromDate] = useState<Date | null>(null);
+  const [toDate, setToDate] = useState<Date | null>(null);
+  const [activePicker, setActivePicker] = useState<"from" | "to" | null>(null);
 
   const [selectedReceipt, setSelectedReceipt] = useState<ViewerPayload | null>(
     null
@@ -125,9 +137,9 @@ export default function HistoryScreen() {
       999
     );
     const customFrom =
-      datePreset === "custom" ? parseIsoDayBoundary(fromDate, false) : null;
+      datePreset === "custom" && fromDate ? startOfDay(fromDate) : null;
     const customTo =
-      datePreset === "custom" ? parseIsoDayBoundary(toDate, true) : null;
+      datePreset === "custom" && toDate ? endOfDay(toDate) : null;
     const q = searchQuery.trim().toLowerCase();
 
     return items.filter((item) => {
@@ -176,11 +188,42 @@ export default function HistoryScreen() {
     [filteredItems]
   );
 
+  function handlePickerChange(
+    event: DateTimePickerEvent,
+    selectedDate?: Date
+  ) {
+    if (Platform.OS === "android") {
+      const target = activePicker;
+      setActivePicker(null);
+      if (event.type === "set" && selectedDate && target) {
+        if (target === "from") {
+          setFromDate(selectedDate);
+        } else {
+          setToDate(selectedDate);
+        }
+      }
+      return;
+    }
+
+    if (selectedDate && activePicker) {
+      if (activePicker === "from") {
+        setFromDate(selectedDate);
+      } else {
+        setToDate(selectedDate);
+      }
+    }
+  }
+
   function openProofModal(payload: ViewerPayload) {
     setImageError(false);
     setImageLoading(Boolean(payload.receipt.preview_url));
     setSelectedReceipt(payload);
   }
+
+  const pickerValue =
+    activePicker === "from"
+      ? (fromDate ?? toDate ?? new Date())
+      : (toDate ?? fromDate ?? new Date());
 
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
@@ -275,7 +318,7 @@ export default function HistoryScreen() {
                     <Text
                       style={[
                         styles.datePillText,
-                        { color: active ? "#FFFFFF" : colors.textMuted },
+                        { color: active ? colors.onPrimary : colors.textMuted },
                       ]}
                     >
                       {preset.label}
@@ -292,50 +335,107 @@ export default function HistoryScreen() {
                   { backgroundColor: colors.card, borderColor: colors.border },
                 ]}
               >
-                <View style={styles.customDateCol}>
-                  <Text
-                    style={[styles.customDateLabel, { color: colors.textMuted }]}
-                  >
-                    From (YYYY-MM-DD)
-                  </Text>
-                  <TextInput
-                    style={[
-                      styles.customDateInput,
-                      {
-                        backgroundColor: colors.inputBg,
-                        borderColor: colors.border,
-                        color: colors.text,
-                      },
-                    ]}
-                    placeholder="2026-12-01"
-                    placeholderTextColor={colors.textSubtle}
-                    value={fromDate}
-                    onChangeText={setFromDate}
-                    autoCorrect={false}
-                  />
+                <View style={styles.customDateRow}>
+                  <View style={styles.customDateCol}>
+                    <Text
+                      style={[
+                        styles.customDateLabel,
+                        { color: colors.textMuted },
+                      ]}
+                    >
+                      From
+                    </Text>
+                    <Pressable
+                      style={[
+                        styles.datePickerBtn,
+                        {
+                          backgroundColor: colors.inputBg,
+                          borderColor: fromDate
+                            ? colors.primary
+                            : colors.border,
+                        },
+                      ]}
+                      onPress={() => setActivePicker("from")}
+                    >
+                      <Ionicons
+                        name="calendar-outline"
+                        size={16}
+                        color={
+                          fromDate ? colors.primaryText : colors.textSubtle
+                        }
+                      />
+                      <Text
+                        style={[
+                          styles.datePickerBtnText,
+                          {
+                            color: fromDate ? colors.text : colors.textSubtle,
+                          },
+                        ]}
+                      >
+                        {formatPickerDate(fromDate)}
+                      </Text>
+                    </Pressable>
+                  </View>
+
+                  <View style={styles.customDateCol}>
+                    <Text
+                      style={[
+                        styles.customDateLabel,
+                        { color: colors.textMuted },
+                      ]}
+                    >
+                      To
+                    </Text>
+                    <Pressable
+                      style={[
+                        styles.datePickerBtn,
+                        {
+                          backgroundColor: colors.inputBg,
+                          borderColor: toDate ? colors.primary : colors.border,
+                        },
+                      ]}
+                      onPress={() => setActivePicker("to")}
+                    >
+                      <Ionicons
+                        name="calendar-outline"
+                        size={16}
+                        color={toDate ? colors.primaryText : colors.textSubtle}
+                      />
+                      <Text
+                        style={[
+                          styles.datePickerBtnText,
+                          { color: toDate ? colors.text : colors.textSubtle },
+                        ]}
+                      >
+                        {formatPickerDate(toDate)}
+                      </Text>
+                    </Pressable>
+                  </View>
                 </View>
-                <View style={styles.customDateCol}>
-                  <Text
-                    style={[styles.customDateLabel, { color: colors.textMuted }]}
+
+                {fromDate || toDate ? (
+                  <Pressable
+                    style={styles.resetDatesBtn}
+                    onPress={() => {
+                      setFromDate(null);
+                      setToDate(null);
+                    }}
                   >
-                    To (YYYY-MM-DD)
-                  </Text>
-                  <TextInput
-                    style={[
-                      styles.customDateInput,
-                      {
-                        backgroundColor: colors.inputBg,
-                        borderColor: colors.border,
-                        color: colors.text,
-                      },
-                    ]}
-                    placeholder="2026-12-31"
-                    placeholderTextColor={colors.textSubtle}
-                    value={toDate}
-                    onChangeText={setToDate}
-                    autoCorrect={false}
-                  />
-                </View>
+                    <Ionicons
+                      name="refresh-outline"
+                      size={14}
+                      color={colors.primaryText}
+                    />
+                    <Text
+                      style={[
+                        styles.resetDatesText,
+                        { color: colors.primaryText },
+                      ]}
+                    >
+                      Reset dates
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
             ) : null}
 
@@ -435,7 +535,7 @@ export default function HistoryScreen() {
                           : "cash-outline"
                       }
                       size={14}
-                      color={colors.primary}
+                      color={colors.primaryText}
                     />
                     <Text
                       style={[
@@ -487,6 +587,73 @@ export default function HistoryScreen() {
         }
       />
 
+      {/* Native Android Date Picker */}
+      {Platform.OS === "android" && activePicker !== null ? (
+        <DateTimePicker
+          value={pickerValue}
+          mode="date"
+          display="default"
+          maximumDate={activePicker === "from" && toDate ? toDate : undefined}
+          minimumDate={activePicker === "to" && fromDate ? fromDate : undefined}
+          onChange={handlePickerChange}
+        />
+      ) : null}
+
+      {/* iOS Calendar Picker Modal */}
+      {Platform.OS === "ios" ? (
+        <Modal
+          visible={activePicker !== null}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setActivePicker(null)}
+        >
+          <View
+            style={[styles.pickerBackdrop, { backgroundColor: colors.overlay }]}
+          >
+            <View
+              style={[styles.pickerCard, { backgroundColor: colors.card }]}
+            >
+              <View
+                style={[
+                  styles.modalHeader,
+                  { borderBottomColor: colors.border },
+                ]}
+              >
+                <Text style={[styles.modalTitle, { color: colors.text }]}>
+                  {activePicker === "from" ? "From Date" : "To Date"}
+                </Text>
+                <Pressable onPress={() => setActivePicker(null)}>
+                  <Text
+                    style={[
+                      styles.pickerDoneText,
+                      { color: colors.primaryText },
+                    ]}
+                  >
+                    Done
+                  </Text>
+                </Pressable>
+              </View>
+              {activePicker !== null ? (
+                <DateTimePicker
+                  value={pickerValue}
+                  mode="date"
+                  display="inline"
+                  themeVariant={isDark ? "dark" : "light"}
+                  maximumDate={
+                    activePicker === "from" && toDate ? toDate : undefined
+                  }
+                  minimumDate={
+                    activePicker === "to" && fromDate ? fromDate : undefined
+                  }
+                  onChange={handlePickerChange}
+                />
+              ) : null}
+            </View>
+          </View>
+        </Modal>
+      ) : null}
+
+      {/* Settlement Proof Modal */}
       <Modal
         visible={selectedReceipt !== null}
         transparent
@@ -667,22 +834,48 @@ const styles = StyleSheet.create({
   },
   datePillText: { fontSize: 13, fontWeight: "600" },
   customDateBox: {
-    flexDirection: "row",
-    gap: 10,
     borderWidth: 1,
     borderRadius: 12,
     padding: 12,
     marginTop: 8,
+    gap: 8,
+  },
+  customDateRow: {
+    flexDirection: "row",
+    gap: 10,
   },
   customDateCol: { flex: 1 },
   customDateLabel: { fontSize: 11, fontWeight: "600", marginBottom: 4 },
-  customDateInput: {
+  datePickerBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 9,
     paddingHorizontal: 10,
-    paddingVertical: 8,
-    fontSize: 13,
+    paddingVertical: 10,
   },
+  datePickerBtnText: { fontSize: 13, fontWeight: "600" },
+  resetDatesBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-end",
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  resetDatesText: { fontSize: 12, fontWeight: "700" },
+  pickerBackdrop: {
+    flex: 1,
+    justifyContent: "flex-end",
+  },
+  pickerCard: {
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingBottom: 24,
+    overflow: "hidden",
+  },
+  pickerDoneText: { fontSize: 15, fontWeight: "700" },
   errorBanner: {
     flexDirection: "row",
     alignItems: "center",
