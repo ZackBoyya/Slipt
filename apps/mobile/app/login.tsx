@@ -27,11 +27,15 @@ export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   function switchMode(nextMode: AuthMode) {
     setMode(nextMode);
     setConfirmPassword("");
+    setShowPassword(false);
+    setShowConfirmPassword(false);
   }
 
   async function handleSubmit() {
@@ -203,50 +207,90 @@ export default function LoginScreen() {
           <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
             {mode === "register" ? "Password (min 8 characters)" : "Password"}
           </Text>
-          <TextInput
+          <View
             style={[
-              styles.input,
+              styles.passwordRow,
               {
                 backgroundColor: colors.inputBg,
                 borderColor: colors.border,
-                color: colors.text,
               },
             ]}
-            placeholder="Enter password"
-            placeholderTextColor={colors.textSubtle}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-            value={password}
-            onChangeText={setPassword}
-            onSubmitEditing={
-              mode === "login" ? () => void handleSubmit() : undefined
-            }
-          />
+          >
+            <TextInput
+              style={[styles.passwordInput, { color: colors.text }]}
+              placeholder="Enter password"
+              placeholderTextColor={colors.textSubtle}
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+              autoCorrect={false}
+              value={password}
+              onChangeText={setPassword}
+              onSubmitEditing={
+                mode === "login" ? () => void handleSubmit() : undefined
+              }
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                showPassword ? "Hide password" : "Show password"
+              }
+              hitSlop={8}
+              style={styles.eyeBtn}
+              onPress={() => setShowPassword((prev) => !prev)}
+            >
+              <Ionicons
+                name={showPassword ? "eye-off-outline" : "eye-outline"}
+                size={20}
+                color={colors.textMuted}
+              />
+            </Pressable>
+          </View>
 
           {mode === "register" ? (
             <>
               <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
                 Confirm Password
               </Text>
-              <TextInput
+              <View
                 style={[
-                  styles.input,
+                  styles.passwordRow,
                   {
                     backgroundColor: colors.inputBg,
                     borderColor: colors.border,
-                    color: colors.text,
                   },
                 ]}
-                placeholder="Re-enter password"
-                placeholderTextColor={colors.textSubtle}
-                secureTextEntry
-                autoCapitalize="none"
-                autoCorrect={false}
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                onSubmitEditing={() => void handleSubmit()}
-              />
+              >
+                <TextInput
+                  style={[styles.passwordInput, { color: colors.text }]}
+                  placeholder="Re-enter password"
+                  placeholderTextColor={colors.textSubtle}
+                  secureTextEntry={!showConfirmPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  onSubmitEditing={() => void handleSubmit()}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    showConfirmPassword
+                      ? "Hide confirm password"
+                      : "Show confirm password"
+                  }
+                  hitSlop={8}
+                  style={styles.eyeBtn}
+                  onPress={() => setShowConfirmPassword((prev) => !prev)}
+                >
+                  <Ionicons
+                    name={
+                      showConfirmPassword ? "eye-off-outline" : "eye-outline"
+                    }
+                    size={20}
+                    color={colors.textMuted}
+                  />
+                </Pressable>
+              </View>
             </>
           ) : null}
 
@@ -340,6 +384,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 11,
     fontSize: 15,
+  },
+  passwordRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingLeft: 12,
+    paddingRight: 8,
+  },
+  passwordInput: {
+    flex: 1,
+    paddingVertical: 11,
+    fontSize: 15,
+  },
+  eyeBtn: {
+    padding: 6,
   },
   primaryBtn: {
     borderRadius: 12,

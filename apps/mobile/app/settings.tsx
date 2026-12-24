@@ -52,10 +52,14 @@ export default function SettingsScreen() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmNewPassword, setShowConfirmNewPassword] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
+  const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
 
   function openEditNameModal() {
@@ -88,7 +92,17 @@ export default function SettingsScreen() {
     setCurrentPassword("");
     setNewPassword("");
     setConfirmNewPassword("");
+    setShowCurrentPassword(false);
+    setShowNewPassword(false);
+    setShowConfirmNewPassword(false);
     setPasswordModalOpen(true);
+  }
+
+  function closePasswordModal() {
+    setShowCurrentPassword(false);
+    setShowNewPassword(false);
+    setShowConfirmNewPassword(false);
+    setPasswordModalOpen(false);
   }
 
   async function handleChangePassword() {
@@ -119,7 +133,7 @@ export default function SettingsScreen() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmNewPassword("");
-      setPasswordModalOpen(false);
+      closePasswordModal();
       Alert.alert("Password updated", "Your password has been changed.");
     } catch (err) {
       Alert.alert(
@@ -374,6 +388,7 @@ export default function SettingsScreen() {
             style={styles.actionRow}
             onPress={() => {
               setDeletePassword("");
+              setShowDeletePassword(false);
               setDeleteModalOpen(true);
             }}
           >
@@ -468,7 +483,7 @@ export default function SettingsScreen() {
         visible={passwordModalOpen}
         transparent
         animationType="slide"
-        onRequestClose={() => setPasswordModalOpen(false)}
+        onRequestClose={closePasswordModal}
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -479,7 +494,7 @@ export default function SettingsScreen() {
               <Text style={[styles.modalTitle, { color: colors.text }]}>
                 Change Password
               </Text>
-              <Pressable onPress={() => setPasswordModalOpen(false)}>
+              <Pressable onPress={closePasswordModal}>
                 <Ionicons name="close" size={24} color={colors.textMuted} />
               </Pressable>
             </View>
@@ -487,62 +502,122 @@ export default function SettingsScreen() {
             <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
               Current Password
             </Text>
-            <TextInput
+            <View
               style={[
-                styles.input,
+                styles.passwordRow,
                 {
                   backgroundColor: colors.inputBg,
                   borderColor: colors.border,
-                  color: colors.text,
                 },
               ]}
-              placeholder="Enter current password"
-              placeholderTextColor={colors.textSubtle}
-              secureTextEntry
-              autoCapitalize="none"
-              value={currentPassword}
-              onChangeText={setCurrentPassword}
-            />
+            >
+              <TextInput
+                style={[styles.passwordInput, { color: colors.text }]}
+                placeholder="Enter current password"
+                placeholderTextColor={colors.textSubtle}
+                secureTextEntry={!showCurrentPassword}
+                autoCapitalize="none"
+                value={currentPassword}
+                onChangeText={setCurrentPassword}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  showCurrentPassword
+                    ? "Hide current password"
+                    : "Show current password"
+                }
+                hitSlop={8}
+                style={styles.eyeBtn}
+                onPress={() => setShowCurrentPassword((prev) => !prev)}
+              >
+                <Ionicons
+                  name={showCurrentPassword ? "eye-off-outline" : "eye-outline"}
+                  size={20}
+                  color={colors.textMuted}
+                />
+              </Pressable>
+            </View>
 
             <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
               New Password (min 8 characters)
             </Text>
-            <TextInput
+            <View
               style={[
-                styles.input,
+                styles.passwordRow,
                 {
                   backgroundColor: colors.inputBg,
                   borderColor: colors.border,
-                  color: colors.text,
                 },
               ]}
-              placeholder="Enter new password"
-              placeholderTextColor={colors.textSubtle}
-              secureTextEntry
-              autoCapitalize="none"
-              value={newPassword}
-              onChangeText={setNewPassword}
-            />
+            >
+              <TextInput
+                style={[styles.passwordInput, { color: colors.text }]}
+                placeholder="Enter new password"
+                placeholderTextColor={colors.textSubtle}
+                secureTextEntry={!showNewPassword}
+                autoCapitalize="none"
+                value={newPassword}
+                onChangeText={setNewPassword}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  showNewPassword ? "Hide new password" : "Show new password"
+                }
+                hitSlop={8}
+                style={styles.eyeBtn}
+                onPress={() => setShowNewPassword((prev) => !prev)}
+              >
+                <Ionicons
+                  name={showNewPassword ? "eye-off-outline" : "eye-outline"}
+                  size={20}
+                  color={colors.textMuted}
+                />
+              </Pressable>
+            </View>
 
             <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
               Confirm New Password
             </Text>
-            <TextInput
+            <View
               style={[
-                styles.input,
+                styles.passwordRow,
                 {
                   backgroundColor: colors.inputBg,
                   borderColor: colors.border,
-                  color: colors.text,
                 },
               ]}
-              placeholder="Re-enter new password"
-              placeholderTextColor={colors.textSubtle}
-              secureTextEntry
-              autoCapitalize="none"
-              value={confirmNewPassword}
-              onChangeText={setConfirmNewPassword}
-            />
+            >
+              <TextInput
+                style={[styles.passwordInput, { color: colors.text }]}
+                placeholder="Re-enter new password"
+                placeholderTextColor={colors.textSubtle}
+                secureTextEntry={!showConfirmNewPassword}
+                autoCapitalize="none"
+                value={confirmNewPassword}
+                onChangeText={setConfirmNewPassword}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  showConfirmNewPassword
+                    ? "Hide confirm new password"
+                    : "Show confirm new password"
+                }
+                hitSlop={8}
+                style={styles.eyeBtn}
+                onPress={() => setShowConfirmNewPassword((prev) => !prev)}
+              >
+                <Ionicons
+                  name={
+                    showConfirmNewPassword ? "eye-off-outline" : "eye-outline"
+                  }
+                  size={20}
+                  color={colors.textMuted}
+                />
+              </Pressable>
+            </View>
 
             <Pressable
               style={[
@@ -575,7 +650,10 @@ export default function SettingsScreen() {
         visible={deleteModalOpen}
         transparent
         animationType="slide"
-        onRequestClose={() => setDeleteModalOpen(false)}
+        onRequestClose={() => {
+          setShowDeletePassword(false);
+          setDeleteModalOpen(false);
+        }}
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -586,7 +664,12 @@ export default function SettingsScreen() {
               <Text style={[styles.modalTitle, { color: colors.danger }]}>
                 Delete Account
               </Text>
-              <Pressable onPress={() => setDeleteModalOpen(false)}>
+              <Pressable
+                onPress={() => {
+                  setShowDeletePassword(false);
+                  setDeleteModalOpen(false);
+                }}
+              >
                 <Ionicons name="close" size={24} color={colors.textMuted} />
               </Pressable>
             </View>
@@ -600,22 +683,40 @@ export default function SettingsScreen() {
             <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
               Password
             </Text>
-            <TextInput
+            <View
               style={[
-                styles.input,
+                styles.passwordRow,
                 {
                   backgroundColor: colors.inputBg,
                   borderColor: colors.dangerBorder,
-                  color: colors.text,
                 },
               ]}
-              placeholder="Enter password"
-              placeholderTextColor={colors.textSubtle}
-              secureTextEntry
-              autoCapitalize="none"
-              value={deletePassword}
-              onChangeText={setDeletePassword}
-            />
+            >
+              <TextInput
+                style={[styles.passwordInput, { color: colors.text }]}
+                placeholder="Enter password"
+                placeholderTextColor={colors.textSubtle}
+                secureTextEntry={!showDeletePassword}
+                autoCapitalize="none"
+                value={deletePassword}
+                onChangeText={setDeletePassword}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  showDeletePassword ? "Hide password" : "Show password"
+                }
+                hitSlop={8}
+                style={styles.eyeBtn}
+                onPress={() => setShowDeletePassword((prev) => !prev)}
+              >
+                <Ionicons
+                  name={showDeletePassword ? "eye-off-outline" : "eye-outline"}
+                  size={20}
+                  color={colors.textMuted}
+                />
+              </Pressable>
+            </View>
 
             <Pressable
               style={[
@@ -693,6 +794,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
+  },
+  passwordRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingLeft: 12,
+    paddingRight: 8,
+  },
+  passwordInput: {
+    flex: 1,
+    paddingVertical: 10,
+    fontSize: 15,
+  },
+  eyeBtn: {
+    padding: 6,
   },
   actionRow: {
     flexDirection: "row",
