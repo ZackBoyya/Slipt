@@ -69,6 +69,8 @@ export async function hashPassword(password: string): Promise<string> {
   return `scrypt$${salt}$${derived.toString("hex")}`;
 }
 
+const DUMMY_PASSWORD_HASH = `scrypt$${"0".repeat(32)}$${"0".repeat(128)}`;
+
 export async function verifyPassword(
   password: string,
   storedHash: string
@@ -92,6 +94,21 @@ export async function verifyPassword(
     return false;
   }
   return crypto.timingSafeEqual(expectedBuf, actualBuf);
+}
+
+/**
+ * Runs scrypt even when the user does not exist so login response timing
+ * does not leak whether an email address is registered.
+ */
+export async function verifyPasswordOrDummy(
+  password: string,
+  storedHash: string | null | undefined
+): Promise<boolean> {
+  if (!storedHash) {
+    await verifyPassword(password, DUMMY_PASSWORD_HASH);
+    return false;
+  }
+  return verifyPassword(password, storedHash);
 }
 
 function base64UrlEncode(value: string | Buffer): string {

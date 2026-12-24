@@ -67,6 +67,12 @@ jobs:
           npm run migrate
           npm run migrate
 
+      - name: Run API security & unit tests
+        run: npm run test:unit
+
+      - name: Run API Postgres integration tests
+        run: npm run test:integration
+
       - name: Build API
         run: npm run build
 

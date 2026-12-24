@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import { Router, Request, Response, NextFunction } from "express";
+import express, { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { getAuthUser } from "../auth";
 import { getDefaultBucket, HttpError, pool } from "../db";
@@ -9,6 +9,11 @@ import {
   createPresignedUploadUrl,
   putStoredObject,
 } from "../storage";
+import {
+  decodeAndValidateReceiptBase64,
+  isAllowedReceiptMimeType,
+  normalizeReceiptMimeType,
+} from "../utils/receiptValidation";
 
 export const receiptsRouter = Router();
 
@@ -24,8 +29,15 @@ const createReceiptSchema = z.object({
   mime_type: z
     .string()
     .trim()
-    .regex(/^[a-zA-Z0-9.+-]+\/[a-zA-Z0-9.+-]+$/, "Invalid MIME type")
-    .max(120),
+    .transform(normalizeReceiptMimeType)
+    .refine(
+      (val) => /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(val) && val.length <= 120,
+      "Invalid MIME type"
+    )
+    .refine(
+      isAllowedReceiptMimeType,
+      "Unsupported receipt file type. Allowed: JPEG, PNG, WebP, GIF, HEIC, or PDF"
+    ),
   size_bytes: z
     .number()
     .int("size_bytes must be an integer")
@@ -151,35 +163,17 @@ const uploadReceiptFileSchema = z.object({
   base64: z.string().min(1, "Receipt image data is required"),
 });
 
-const MAX_RECEIPT_UPLOAD_BYTES = 10 * 1024 * 1024;
-
 receiptsRouter.put(
   "/:id/file",
+  express.json({ limit: "15mb" }),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const authUser = getAuthUser(req);
       const receiptId = uuidSchema.parse(req.params.id);
       const payload = uploadReceiptFileSchema.parse(req.body);
-
-      const cleanedBase64 = payload.base64
-        .replace(/^data:[^;]+;base64,/, "")
-        .replace(/\s+/g, "");
-      const buffer = Buffer.from(cleanedBase64, "base64");
-
-      if (buffer.length === 0) {
-        throw new HttpError(
-          400,
-          "EMPTY_RECEIPT_FILE",
-          "Decoded receipt image is empty"
-        );
-      }
-      if (buffer.length > MAX_RECEIPT_UPLOAD_BYTES) {
-        throw new HttpError(
-          400,
-          "RECEIPT_TOO_LARGE",
-          "Receipt image exceeds the 10 MB upload limit"
-        );
-      }
+      const { buffer, detectedMimeType } = decodeAndValidateReceiptBase64(
+        payload.base64
+      );
 
       const existing = await pool.query<ReceiptRow>(
         `SELECT
@@ -206,13 +200,13 @@ receiptsRouter.put(
         bucket: row.bucket,
         objectKey: row.object_key,
         body: buffer,
-        mimeType: row.mime_type,
+        mimeType: detectedMimeType,
       });
 
       const updated = await pool.query<ReceiptRow>(
         `UPDATE receipts
-         SET size_bytes = $1, uploaded_at = NOW()
-         WHERE id = $2 AND user_id = $3
+         SET size_bytes = $1, mime_type = $2, uploaded_at = NOW()
+         WHERE id = $3 AND user_id = $4
          RETURNING
            id,
            friend_id,
@@ -224,7 +218,7 @@ receiptsRouter.put(
            sha256,
            uploaded_at,
            created_at`,
-        [buffer.length, receiptId, authUser.id]
+        [buffer.length, detectedMimeType, receiptId, authUser.id]
       );
 
       const receipt = await serializeReceipt(updated.rows[0], req.get("host"));

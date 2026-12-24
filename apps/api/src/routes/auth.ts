@@ -6,6 +6,7 @@ import {
   requireAuth,
   signAccessToken,
   verifyPassword,
+  verifyPasswordOrDummy,
 } from "../auth";
 import { HttpError, pool } from "../db";
 import { deleteStoredObject } from "../storage";
@@ -128,20 +129,12 @@ authRouter.post(
         [payload.email]
       );
 
-      if (result.rows.length === 0) {
-        throw new HttpError(
-          401,
-          "INVALID_CREDENTIALS",
-          "Invalid email or password"
-        );
-      }
-
       const userRow = result.rows[0];
-      const matches = await verifyPassword(
+      const matches = await verifyPasswordOrDummy(
         payload.password,
-        userRow.password_hash
+        userRow?.password_hash
       );
-      if (!matches) {
+      if (!userRow || !matches) {
         throw new HttpError(
           401,
           "INVALID_CREDENTIALS",
