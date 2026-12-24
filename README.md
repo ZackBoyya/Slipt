@@ -1,119 +1,140 @@
-# Slipt
+<div align="center">
+  <img src="apps/mobile/assets/icon.png" width="96" height="96" alt="Slipt Logo" style="border-radius: 22px;" />
+  <h1>Slipt</h1>
+  <p><strong>Slipt: Debt &amp; Receipt Tracker</strong> — <em>"Track what you borrowed. Check it off with proof."</em></p>
+  <p>
+    <img src="https://img.shields.io/badge/version-1.0.0-0F766E?style=flat-square" alt="Version 1.0.0" />
+    <img src="https://img.shields.io/badge/android-com.zerf.slipt-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android com.zerf.slipt" />
+    <img src="https://img.shields.io/badge/expo-SDK%2058-000020?style=flat-square&logo=expo&logoColor=white" alt="Expo SDK 58" />
+    <img src="https://img.shields.io/badge/API%20CI-GitHub%20Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white" alt="API CI" />
+    <img src="https://img.shields.io/badge/Mobile%20CI-GitHub%20Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white" alt="Mobile CI" />
+  </p>
+</div>
 
-**Slipt: Debt & Receipt Tracker** — *"Track what you borrowed. Check it off with proof."*
+---
 
-Full-stack monorepo using **PostgreSQL 17**, **Node.js / TypeScript (Express + Zod)**, **MinIO / Cloudflare R2** receipt storage metadata, **Docker Compose**, **GitHub Actions**, and **React Native (Expo + Expo Router)**.
+## Screenshots
 
-## Branding
-- **App Name:** Slipt
-- **Play Store Title / Subtitle:** `Slipt: Debt & Receipt Tracker`
-- **Android Package ID:** `com.zerf.slipt`
-- **Database Name:** `slipt_db`
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/01-friends-light.png" width="210" alt="Friends & Open Balance" /><br /><sub><b>Friends &amp; Open Balance</b></sub></td>
+    <td align="center"><img src="docs/screenshots/02-ledger-dark.png" width="210" alt="Friend Ledger (Dark Mode)" /><br /><sub><b>Friend Ledger (Dark Mode)</b></sub></td>
+    <td align="center"><img src="docs/screenshots/03-receipt-proof.png" width="210" alt="Zoomable Receipt Proof" /><br /><sub><b>Zoomable Receipt Proof</b></sub></td>
+    <td align="center"><img src="docs/screenshots/04-history-filter.png" width="210" alt="History & Date Filters" /><br /><sub><b>History &amp; Date Filters</b></sub></td>
+  </tr>
+</table>
+
+---
+
+## Highlights
+
+- **Borrowed Debt Ledger & Multi-Item Settlement:** Track every borrowed item per friend with live open balances, search by name, edit/delete items, and check off multiple open or partial items in a single settlement.
+- **Verifiable Receipt Proof:** Attach payment receipts from your camera or photo library, stored privately in Cloudflare R2. Inspect slips directly from a friend's ledger or History with simultaneous **pinch-to-zoom & pan**, full-screen expand view, and one-tap **Share / Save Receipt**.
+- **Strict Integer-Cent Accounting:** All balances and allocations are stored and computed strictly in integer cents (`amount_cents`, `paid_amount_cents`, `allocated_cents`) — zero floating-point rounding bugs. Settlements execute inside PostgreSQL transactions using `SELECT ... FOR UPDATE` row locking to prevent over-allocation under concurrent requests.
+- **History Search & Native Date Range Filters:** Quickly filter settled records by keyword or preset (`All`, `Today`, `7 Days`, `This Month`, `Last Month`, or native date picker `Custom` range).
+- **Light & Forest-Emerald Dark Themes:** Persistent theme selection (`Light`, `Dark`, `System`), default currency preference (`MYR`, `SGD`, `USD`), and tactile haptic feedback on selections, confirmations, and destructive actions.
+- **Production Security:** Email/password auth (`scrypt` hashing + HS256 JWT stored in `expo-secure-store`), strict per-user tenant isolation, `helmet` security headers, IP-based auth/API rate limiting (`trust proxy: 1`), `100kb` global JSON limit with auth-gated receipt upload parsing, and MIME allowlist + magic-byte file verification.
+
+---
+
+## Install on Android (EAS Build)
+
+Build a standalone installable `.apk` or Play Store `.aab` for package `com.zerf.slipt` using the preconfigured [eas.json](apps/mobile/eas.json) profiles:
+
+```bash
+cd apps/mobile
+npm ci
+
+# Installable standalone APK (sideload on Android)
+npx eas-cli build --platform android --profile preview
+
+# Play Store App Bundle (.aab)
+npx eas-cli build --platform android --profile production
+```
+
+Both profiles point to the live production API (`https://slipt-api.onrender.com`).
+
+---
+
+## Architecture & Tech Stack
+
+| Layer | Technology |
+| --- | --- |
+| **Mobile App** | React Native `0.88`, Expo SDK `58`, Expo Router, TypeScript `6`, `expo-secure-store`, `expo-image-picker`, `expo-haptics`, `expo-splash-screen` |
+| **Backend API** | Node.js `22`, Express, TypeScript, Zod, `helmet`, `express-rate-limit`, AWS SDK v3 S3 Presigner |
+| **Database** | PostgreSQL `17` (hosted on **Neon** serverless with TCP keep-alive & idle error guards) |
+| **Object Storage** | Private **Cloudflare R2** bucket (`slipt-receipts`) with AWS SigV4 short-lived presigned URLs |
+| **Hosting** | **Render** Docker Web Service (`render.yaml`, `/health` check, auto-deploy on `main`) |
+| **CI / QA** | GitHub Actions — API CI (Postgres 17 service container, idempotent migrations, unit & concurrency integration tests, Docker Buildx) & Mobile CI (`tsc`, `eslint`, unit tests) |
+
+---
+
+## API Overview
+
+| Method | Route | Description |
+| --- | --- | --- |
+| `GET` | `/health` | Verifies PostgreSQL connectivity (`SELECT 1`); exempt from rate limits |
+| `POST` | `/auth/register` | Creates a new user account and returns a JWT |
+| `POST` | `/auth/login` | Authenticates with timing-safe `scrypt` verification |
+| `GET` | `/auth/me` | Returns the authenticated user profile |
+| `PATCH` | `/auth/profile` | Updates the user's display name |
+| `POST` | `/auth/change-password` | Changes password after verifying current password |
+| `DELETE` | `/auth/account` | Permanently deletes account, ledger records, and stored receipts |
+| `GET / POST` | `/friends` | Lists friends with `open_cents` / `open_items_count`, or adds a friend |
+| `GET / PATCH / DELETE` | `/friends/:id` | Reads, updates, or deletes a friend and cascaded records |
+| `GET / POST` | `/items` | Lists items (filterable by `friend_id`, `status`) or creates a borrowed item |
+| `PATCH / DELETE` | `/items/:id` | Edits item details (guards against lowering below settled amount) or deletes an item |
+| `GET / POST` | `/receipts` | Lists receipts with presigned preview URLs, or registers metadata + upload target |
+| `GET` | `/receipts/:id` | Fetches single receipt metadata and short-lived preview URL |
+| `PUT` | `/receipts/:id/file` | Auth-gated base64 upload with MIME allowlist & magic-byte validation |
+| `GET / POST` | `/settlements` | Lists settlements with receipts, or executes an atomic multi-item settlement |
+
+---
 
 ## Repository Layout
+
 ```text
 .
 ├── .github/workflows/
-│   ├── api-ci.yml          # PG 17 service container, typecheck, migrate (x2), build, Docker Buildx
+│   ├── api-ci.yml          # PG 17, typecheck, migrate (x2), unit & integration tests, Docker Buildx
 │   └── mobile-ci.yml       # tsc --noEmit, eslint, unit tests
+├── docs/screenshots/       # v1.0 release screenshots
 ├── infra/
-│   └── compose.yaml        # PostgreSQL 17, MinIO (9000/9001), API (4000)
+│   └── compose.yaml        # Local PostgreSQL 17, MinIO (9000/9001), API (4000)
 ├── apps/
-│   ├── api/                # Express + Zod + pg + integer-cent ledger API
-│   │   ├── migrations/001_init.sql
-│   │   ├── src/
-│   │   │   ├── db.ts
-│   │   │   ├── migrate.ts
-│   │   │   ├── index.ts
-│   │   │   └── routes/
-│   │   │       ├── friends.ts
-│   │   │       ├── items.ts
-│   │   │       ├── receipts.ts
-│   │   │       └── settlements.ts
-│   │   └── Dockerfile      # Multi-stage Node 22 Alpine with /health HEALTHCHECK
-│   └── mobile/             # Expo SDK 58 + TypeScript + Expo Router
-│       ├── app/
-│       │   ├── _layout.tsx
-│       │   ├── (tabs)/
-│       │   │   ├── _layout.tsx
-│       │   │   ├── index.tsx      # Friends & net open balance (MYR)
-│       │   │   └── history.tsx    # Settled items & receipt viewer
-│       │   └── friends/[id].tsx   # Friend ledger, add item, multi-item settle + receipt flow
-│       └── src/
-│           ├── api/client.ts
-│           └── utils/currency.ts
+│   ├── api/                # Express + Zod + pg + R2/MinIO API (multi-stage Node 22 Alpine Dockerfile)
+│   └── mobile/             # Expo SDK 58 app (com.zerf.slipt, icons, splash, eas.json)
+├── render.yaml             # Render Docker Blueprint
 └── README.md
 ```
 
-## Accounting Guarantees
-All monetary values are stored and calculated strictly as **integer cents** (`amount_cents`, `paid_amount_cents`, `allocated_cents`) — zero floating-point currency math anywhere in PostgreSQL, the API, or the mobile app.
+---
 
-`POST /settlements` executes inside a single PostgreSQL transaction (`BEGIN` / `COMMIT` / `ROLLBACK`):
-1. Rejects duplicate `debt_item_id` entries and enforces `sum(allocated_cents) === paid_amount_cents`.
-2. Locks affected `debt_items` rows in deterministic UUID order using `SELECT ... FOR UPDATE`.
-3. Sums existing `settlement_allocations` and rejects over-allocations with HTTP `409`.
-4. Inserts the settlement and allocation rows and transitions each item's status to `open`, `partial`, or `settled` (recording `settled_at`).
+## Self-Hosting & Local Development
 
-## Quick Start
-
-### 1. Start Infrastructure & API with Docker Compose
+### Docker Compose (API + PostgreSQL 17 + MinIO)
 ```bash
 docker compose -f infra/compose.yaml up --build
 ```
-- API: `http://localhost:4000` (health check: `GET /health`)
+- API: `http://localhost:4000` (`GET /health`)
 - PostgreSQL 17: `localhost:5432` (`slipt_db`)
-- MinIO S3 API: `http://localhost:9000`
-- MinIO Console: `http://localhost:9001` (default credentials: `minioadmin` / `minioadmin123`)
+- MinIO S3 API / Console: `http://localhost:9000` / `http://localhost:9001`
 
-Create the `slipt-receipts` bucket in the MinIO console (or via `mc`).
-
-### 2. Local API Development
+### API
 ```bash
 cd apps/api
 cp .env.example .env
 npm ci
 npm run migrate
+npm run test:unit
 npm run dev
 ```
 
-### 3. Mobile App (Expo)
+### Mobile App
 ```bash
 cd apps/mobile
 cp .env.example .env
 npm ci
 npx expo start
 ```
-- Default `EXPO_PUBLIC_API_URL` is `http://10.0.2.2:4000` (Android emulator host loopback).
-- For a physical device, set `EXPO_PUBLIC_API_URL=http://<YOUR_LAN_IP>:4000`.
-- For iOS simulator, set `EXPO_PUBLIC_API_URL=http://localhost:4000`.
-
-## API Endpoints
-| Method | Route | Description |
-| --- | --- | --- |
-| `GET` | `/health` | Verifies PostgreSQL connectivity (`SELECT 1`) |
-| `GET` | `/friends` | Lists friends with `open_cents` and `open_items_count` |
-| `GET` | `/friends/:id` | Single friend summary with open balance |
-| `POST` | `/friends` | Creates a new friend |
-| `GET` | `/items` | Lists debt items (optional `friend_id`, `status`) with `allocated_cents`, `remaining_cents`, and linked receipts |
-| `POST` | `/items` | Creates a borrowed item (`amount_cents` > 0) |
-| `GET` | `/receipts` | Lists registered receipt metadata |
-| `GET` | `/receipts/:id` | Fetches single receipt metadata |
-| `POST` | `/receipts` | Registers receipt metadata and returns bucket/object key `upload_target` |
-| `GET` | `/settlements` | Lists settlements with allocations and receipt metadata |
-| `POST` | `/settlements` | Atomic multi-item settlement allocation with row locking |
-
-## Receipt Storage (Presigned MinIO / Cloudflare R2 URLs)
-The API uses `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner` (`apps/api/src/storage.ts`) to issue short-lived AWS SigV4 presigned `PUT` upload URLs and `GET` preview URLs so the `slipt-receipts` bucket stays completely private. For local MinIO endpoints, the presigner rewrites the hostname to match the incoming `Host` header (e.g., `10.0.2.2:9000` on Android emulator or your LAN IP on a physical phone).
-
-## Authentication & Cloud Deployment (Neon + Cloudflare R2 + Render)
-- **Auth:** Email + password login (`POST /auth/register`, `POST /auth/login`, `GET /auth/me`) using Node `scrypt` password hashing and HS256 JWT tokens stored securely in `expo-secure-store` on mobile. Every friend, debt item, receipt, and settlement is isolated by `user_id`.
-- **Database:** [Neon](https://neon.tech) serverless PostgreSQL (free tier). Set `DATABASE_URL` to your Neon connection string (`?sslmode=require`).
-- **Receipt Storage:** [Cloudflare R2](https://www.cloudflare.com/developer-platform/r2/) (free 10 GB) via AWS SigV4 presigned `PUT`/`GET` URLs. Keep the `slipt-receipts` bucket private.
-- **API Hosting:** [Render](https://render.com) Blueprint (`render.yaml`) builds `apps/api/Dockerfile` directly from GitHub with `healthCheckPath: /health` and auto-generates `JWT_SECRET`.
-
-## Manual Production Steps
-1. Create a **Neon** database and copy its `postgresql://...` URL.
-2. Create a private **Cloudflare R2** bucket (`slipt-receipts`) and an R2 API token (Object Read & Write).
-3. On **Render**, click **New → Blueprint**, select this GitHub repo, and fill in `DATABASE_URL`, `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT`, `S3_ACCESS_KEY`, and `S3_SECRET_KEY`.
-4. Set `EXPO_PUBLIC_API_URL=https://<your-service>.onrender.com` in `apps/mobile/.env`.
-5. Provision Android signing credentials / EAS Build profile for package `com.zerf.slipt`.
+- Set `EXPO_PUBLIC_API_URL` to your API URL (defaults to `http://10.0.2.2:4000` for the Android emulator, or your Render deployment URL for cloud mode).

@@ -49,6 +49,12 @@ import {
   formatShortDate,
   parseMyrInputToCents,
 } from "../../src/utils/currency";
+import {
+  triggerLightHaptic,
+  triggerSelectionHaptic,
+  triggerSuccessHaptic,
+  triggerWarningHaptic,
+} from "../../src/utils/haptics";
 
 type FilterMode = "all" | "unsettled" | "settled";
 
@@ -249,6 +255,7 @@ export default function FriendLedgerScreen() {
     if (!friendId) {
       return;
     }
+    triggerWarningHaptic();
     Alert.alert(
       "Delete Friend",
       `Delete ${friend?.name || "this friend"} and all their items and settlements?`,
@@ -294,6 +301,7 @@ export default function FriendLedgerScreen() {
   }
 
   function confirmDeleteItem(item: DebtItem) {
+    triggerWarningHaptic();
     const extraWarning =
       item.allocated_cents > 0
         ? " Linked settlement allocations for this item will also be adjusted."
@@ -324,6 +332,7 @@ export default function FriendLedgerScreen() {
     if (item.status === "settled") {
       return;
     }
+    triggerSelectionHaptic();
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(item.id)) {
@@ -386,6 +395,7 @@ export default function FriendLedgerScreen() {
       setItemTitle("");
       setItemAmount("");
       setItemNote("");
+      triggerSuccessHaptic();
       await loadLedger(true);
     } catch (err) {
       const message =
@@ -506,6 +516,7 @@ export default function FriendLedgerScreen() {
       setSettleOpen(false);
       setSelectedIds(new Set());
       setPickedReceipt(null);
+      triggerSuccessHaptic();
       await loadLedger(true);
 
       Alert.alert(
@@ -530,6 +541,7 @@ export default function FriendLedgerScreen() {
     "Friend Ledger";
 
   function handleToggleSelectAll() {
+    triggerLightHaptic();
     if (allUnsettledSelected) {
       setSelectedIds(new Set());
     } else {
@@ -645,7 +657,10 @@ export default function FriendLedgerScreen() {
                               : colors.cardAlt,
                           },
                         ]}
-                        onPress={() => setFilterMode(mode)}
+                        onPress={() => {
+                          triggerSelectionHaptic();
+                          setFilterMode(mode);
+                        }}
                       >
                         <Text
                           style={[

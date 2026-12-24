@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,6 +16,10 @@ import {
 import { API_BASE_URL } from "../src/api/client";
 import { useAuth } from "../src/auth/AuthContext";
 import { useAppTheme } from "../src/theme/ThemeContext";
+import {
+  triggerSelectionHaptic,
+  triggerSuccessHaptic,
+} from "../src/utils/haptics";
 
 type AuthMode = "login" | "register";
 
@@ -32,6 +37,7 @@ export default function LoginScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   function switchMode(nextMode: AuthMode) {
+    triggerSelectionHaptic();
     setMode(nextMode);
     setConfirmPassword("");
     setShowPassword(false);
@@ -76,6 +82,7 @@ export default function LoginScreen() {
       } else {
         await signUp(trimmedName, trimmedEmail, password);
       }
+      triggerSuccessHaptic();
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Authentication failed";
@@ -98,9 +105,11 @@ export default function LoginScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.hero}>
-          <View style={[styles.logoBadge, { backgroundColor: colors.primary }]}>
-            <Ionicons name="receipt" size={30} color={colors.onPrimary} />
-          </View>
+          <Image
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            source={require("../assets/icon.png")}
+            style={styles.logoImage}
+          />
           <Text style={[styles.brand, { color: colors.text }]}>Slipt</Text>
           <Text style={[styles.tagline, { color: colors.textMuted }]}>
             Track what you borrowed. Check it off with proof.
@@ -334,12 +343,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 24,
   },
-  logoBadge: {
-    width: 60,
-    height: 60,
+  logoImage: {
+    width: 72,
+    height: 72,
     borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
     marginBottom: 12,
   },
   brand: {

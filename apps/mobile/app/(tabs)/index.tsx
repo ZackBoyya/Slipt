@@ -23,6 +23,7 @@ import {
 } from "../../src/api/client";
 import { useAppTheme } from "../../src/theme/ThemeContext";
 import { formatMyrFromCents } from "../../src/utils/currency";
+import { triggerSuccessHaptic } from "../../src/utils/haptics";
 
 export default function FriendsScreen() {
   const router = useRouter();
@@ -105,6 +106,7 @@ export default function FriendsScreen() {
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
       });
+      triggerSuccessHaptic();
       setModalVisible(false);
       setName("");
       setPhone("");

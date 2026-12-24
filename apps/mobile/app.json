@@ -5,7 +5,8 @@
     "scheme": "slipt",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
     "description": "Slipt: Debt & Receipt Tracker — Track what you borrowed. Check it off with proof.",
     "ios": {
       "bundleIdentifier": "com.zerf.slipt",
@@ -13,9 +14,14 @@
     },
     "android": {
       "package": "com.zerf.slipt",
+      "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#0F766E"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#122439"
       }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-router",
@@ -25,6 +31,18 @@
         {
           "photosPermission": "Allow Slipt to access your photos to attach payment receipts.",
           "cameraPermission": "Allow Slipt to capture photos of payment receipts."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#112236",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "dark": {
+            "backgroundColor": "#0A1210",
+            "image": "./assets/splash-icon.png"
+          }
         }
       ]
     ],

@@ -24,6 +24,7 @@ import {
 } from "../../src/components/ReceiptProofModal";
 import { useAppTheme } from "../../src/theme/ThemeContext";
 import { formatMyrFromCents, formatShortDate } from "../../src/utils/currency";
+import { triggerSelectionHaptic } from "../../src/utils/haptics";
 
 type DateFilterPreset =
   | "all"
@@ -304,7 +305,10 @@ export default function HistoryScreen() {
                           : colors.cardAlt,
                       },
                     ]}
-                    onPress={() => setDatePreset(preset.key)}
+                    onPress={() => {
+                      triggerSelectionHaptic();
+                      setDatePreset(preset.key);
+                    }}
                   >
                     <Text
                       style={[

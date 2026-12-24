@@ -21,6 +21,10 @@ import {
   ThemeMode,
   useAppTheme,
 } from "../src/theme/ThemeContext";
+import {
+  triggerSelectionHaptic,
+  triggerSuccessHaptic,
+} from "../src/utils/haptics";
 
 const THEME_OPTIONS: Array<{
   key: ThemeMode;
@@ -76,6 +80,7 @@ export default function SettingsScreen() {
     setSavingName(true);
     try {
       await updateDisplayName(trimmed);
+      triggerSuccessHaptic();
       setNameModalOpen(false);
       Alert.alert("Profile updated", "Your display name has been saved.");
     } catch (err) {
@@ -130,6 +135,7 @@ export default function SettingsScreen() {
         current_password: currentPassword,
         new_password: newPassword,
       });
+      triggerSuccessHaptic();
       setCurrentPassword("");
       setNewPassword("");
       setConfirmNewPassword("");
@@ -293,7 +299,10 @@ export default function SettingsScreen() {
                     styles.segmentBtn,
                     active && { backgroundColor: colors.card },
                   ]}
-                  onPress={() => void setThemeMode(option.key)}
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    void setThemeMode(option.key);
+                  }}
                 >
                   <Ionicons
                     name={option.icon}
@@ -334,7 +343,10 @@ export default function SettingsScreen() {
                     styles.segmentBtn,
                     active && { backgroundColor: colors.card },
                   ]}
-                  onPress={() => void setDefaultCurrency(curr)}
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    void setDefaultCurrency(curr);
+                  }}
                 >
                   <Text
                     style={[
