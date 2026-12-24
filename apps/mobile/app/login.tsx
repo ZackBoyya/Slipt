@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { ComponentRef, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Dimensions,
   Image,
   LayoutChangeEvent,
   Pressable,
@@ -27,8 +28,10 @@ type AuthMode = "login" | "register";
 export default function LoginScreen() {
   const { signIn, signUp } = useAuth();
   const { colors } = useAppTheme();
-  const { keyboardHeight } = useKeyboardInset(true);
+  const { keyboardHeight, keyboardScreenY } = useKeyboardInset(true);
+  const screenRef = useRef<ComponentRef<typeof View>>(null);
   const [layoutSize, setLayoutSize] = useState({ width: 0, height: 0 });
+  const [containerTopY, setContainerTopY] = useState(0);
   const [baselineHeight, setBaselineHeight] = useState(0);
 
   function handleScreenLayout(event: LayoutChangeEvent) {
@@ -42,13 +45,21 @@ export default function LoginScreen() {
     if (keyboardHeight === 0 || widthChanged || baselineHeight === 0) {
       setBaselineHeight(height);
     }
+    screenRef.current?.measureInWindow((_x, y) => {
+      if (Number.isFinite(y) && y >= 0) {
+        setContainerTopY(y);
+      }
+    });
   }
 
-  const effectiveKeyboardInset = computeEffectiveKeyboardInset(
-    keyboardHeight,
-    baselineHeight || layoutSize.height,
-    layoutSize.height
-  );
+  const effectiveKeyboardInset = computeEffectiveKeyboardInset({
+    rawKeyboardHeight: keyboardHeight,
+    keyboardScreenY,
+    containerHeight: layoutSize.height,
+    containerTopY,
+    baselineHeight: baselineHeight || layoutSize.height,
+    screenHeight: Dimensions.get("screen").height,
+  });
 
   const [mode, setMode] = useState<AuthMode>("login");
   const [name, setName] = useState("");
@@ -120,6 +131,7 @@ export default function LoginScreen() {
 
   return (
     <View
+      ref={screenRef}
       onLayout={handleScreenLayout}
       style={[styles.screen, { backgroundColor: colors.bg }]}
     >

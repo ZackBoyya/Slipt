@@ -6,21 +6,73 @@ import {
 } from "./keyboardMath";
 
 describe("keyboardMath", () => {
-  it("returns full keyboard height for edge-to-edge modals that do not shrink", () => {
-    assert.equal(computeEffectiveKeyboardInset(320, 840, 840), 320);
+  it("lifts full keyboard height for edge-to-edge standalone APKs", () => {
+    assert.equal(
+      computeEffectiveKeyboardInset({
+        rawKeyboardHeight: 330,
+        keyboardScreenY: 527,
+        containerHeight: 857,
+        containerTopY: 0,
+      }),
+      330
+    );
   });
 
-  it("returns 0 when the window already shrank by the keyboard height (adjustResize)", () => {
-    assert.equal(computeEffectiveKeyboardInset(320, 840, 520), 0);
+  it("returns 0 inside Expo Go adjustResize even when autoFocus shrinks frame 1", () => {
+    assert.equal(
+      computeEffectiveKeyboardInset({
+        rawKeyboardHeight: 330,
+        keyboardScreenY: 527,
+        containerHeight: 527,
+        containerTopY: 0,
+        baselineHeight: 527,
+      }),
+      0
+    );
   });
 
-  it("subtracts partial window/system-bar shrink accurately", () => {
-    assert.equal(computeEffectiveKeyboardInset(320, 840, 816), 296);
+  it("accounts for non-translucent containers starting below the status bar", () => {
+    assert.equal(
+      computeEffectiveKeyboardInset({
+        rawKeyboardHeight: 330,
+        keyboardScreenY: 527,
+        containerHeight: 495,
+        containerTopY: 32,
+      }),
+      0
+    );
+  });
+
+  it("uses screenHeight fallback when keyboardScreenY is unavailable after frame-1 shrink", () => {
+    assert.equal(
+      computeEffectiveKeyboardInset({
+        rawKeyboardHeight: 330,
+        keyboardScreenY: 0,
+        containerHeight: 527,
+        baselineHeight: 527,
+        screenHeight: 873,
+      }),
+      48
+    );
   });
 
   it("returns 0 for zero or negative keyboard heights", () => {
-    assert.equal(computeEffectiveKeyboardInset(0, 840, 840), 0);
-    assert.equal(computeEffectiveKeyboardInset(-10, 840, 840), 0);
+    assert.equal(
+      computeEffectiveKeyboardInset({
+        rawKeyboardHeight: 0,
+        keyboardScreenY: 857,
+        containerHeight: 857,
+      }),
+      0
+    );
+    assert.equal(
+      computeEffectiveKeyboardInset({
+        rawKeyboardHeight: -10,
+        keyboardScreenY: 857,
+        containerHeight: 857,
+      }),
+      0
+    );
   });
 
   it("clamps sheet maxHeight above 220 while respecting keyboard and top safe offset", () => {

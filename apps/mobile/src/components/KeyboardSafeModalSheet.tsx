@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
-import { ReactNode, useEffect, useState } from "react";
+import { ComponentRef, ReactNode, useEffect, useRef, useState } from "react";
 import {
+  Dimensions,
   Keyboard,
   LayoutChangeEvent,
   Modal,
@@ -37,14 +38,18 @@ export function KeyboardSafeModalSheet({
 }: KeyboardSafeModalSheetProps) {
   const { colors } = useAppTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const { keyboardHeight, isKeyboardVisible } = useKeyboardInset(visible);
+  const { keyboardHeight, keyboardScreenY, isKeyboardVisible } =
+    useKeyboardInset(visible);
 
+  const backdropRef = useRef<ComponentRef<typeof View>>(null);
   const [layoutSize, setLayoutSize] = useState({ width: 0, height: 0 });
+  const [containerTopY, setContainerTopY] = useState(0);
   const [baselineHeight, setBaselineHeight] = useState(0);
 
   useEffect(() => {
     if (!visible) {
       setLayoutSize({ width: 0, height: 0 });
+      setContainerTopY(0);
       setBaselineHeight(0);
     }
   }, [visible]);
@@ -60,6 +65,11 @@ export function KeyboardSafeModalSheet({
     if (keyboardHeight === 0 || widthChanged || baselineHeight === 0) {
       setBaselineHeight(height);
     }
+    backdropRef.current?.measureInWindow((_x, y) => {
+      if (Number.isFinite(y) && y >= 0) {
+        setContainerTopY(y);
+      }
+    });
   }
 
   function handleBackdropPress() {
@@ -73,11 +83,14 @@ export function KeyboardSafeModalSheet({
   const containerHeight = layoutSize.height || windowHeight;
   const referenceHeight =
     baselineHeight || (layoutSize.width === windowWidth ? containerHeight : windowHeight);
-  const effectiveInset = computeEffectiveKeyboardInset(
-    keyboardHeight,
-    referenceHeight,
-    containerHeight
-  );
+  const effectiveInset = computeEffectiveKeyboardInset({
+    rawKeyboardHeight: keyboardHeight,
+    keyboardScreenY,
+    containerHeight,
+    containerTopY,
+    baselineHeight: referenceHeight,
+    screenHeight: Dimensions.get("screen").height,
+  });
   const topSafeOffset =
     Platform.OS === "android" ? (StatusBar.currentHeight ?? 28) + 16 : 56;
   const sheetMaxHeight = computeSheetMaxHeight(
@@ -95,6 +108,7 @@ export function KeyboardSafeModalSheet({
       onRequestClose={onClose}
     >
       <View
+        ref={backdropRef}
         onLayout={handleBackdropLayout}
         style={[
           styles.backdrop,

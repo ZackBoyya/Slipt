@@ -3,30 +3,41 @@ import { Keyboard, KeyboardEvent, Platform } from "react-native";
 
 export interface KeyboardInsetState {
   keyboardHeight: number;
+  keyboardScreenY: number;
   isKeyboardVisible: boolean;
 }
 
+interface KeyboardGeometry {
+  height: number;
+  screenY: number;
+}
+
+const ZERO_GEOMETRY: KeyboardGeometry = { height: 0, screenY: 0 };
+
 export function useKeyboardInset(active = true): KeyboardInsetState {
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [geometry, setGeometry] = useState<KeyboardGeometry>(ZERO_GEOMETRY);
 
   useEffect(() => {
     if (!active) {
-      setKeyboardHeight(0);
+      setGeometry(ZERO_GEOMETRY);
       return;
     }
 
     const syncFromMetrics = () => {
-      const measured = Keyboard.metrics?.()?.height ?? 0;
-      setKeyboardHeight(measured > 0 ? measured : 0);
+      const metrics = Keyboard.metrics?.();
+      const height = metrics?.height ?? 0;
+      const screenY = metrics?.screenY ?? 0;
+      setGeometry(height > 0 ? { height, screenY } : ZERO_GEOMETRY);
     };
 
     const handleShow = (event: KeyboardEvent) => {
       const height = event.endCoordinates?.height ?? 0;
-      setKeyboardHeight(height > 0 ? height : 0);
+      const screenY = event.endCoordinates?.screenY ?? 0;
+      setGeometry(height > 0 ? { height, screenY } : ZERO_GEOMETRY);
     };
 
     const handleHide = () => {
-      setKeyboardHeight(0);
+      setGeometry(ZERO_GEOMETRY);
     };
 
     // Read current metrics immediately and briefly after mount/focus so
@@ -57,9 +68,11 @@ export function useKeyboardInset(active = true): KeyboardInsetState {
     };
   }, [active]);
 
-  const effectiveHeight = active ? keyboardHeight : 0;
+  const effectiveHeight = active ? geometry.height : 0;
+  const effectiveScreenY = active ? geometry.screenY : 0;
   return {
     keyboardHeight: effectiveHeight,
+    keyboardScreenY: effectiveScreenY,
     isKeyboardVisible: effectiveHeight > 0,
   };
 }
