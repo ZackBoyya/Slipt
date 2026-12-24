@@ -140,23 +140,25 @@ jobs:
             const gradlePath = "android/app/build.gradle";
             let gradle = fs.readFileSync(gradlePath, "utf8");
 
-            const releaseSigningBlock = `        release {
-            def releaseStoreFile = System.getenv("SLIPT_STORE_FILE")
-            if (releaseStoreFile != null && !releaseStoreFile.isEmpty()) {
-                storeFile file(releaseStoreFile)
-                storePassword System.getenv("SLIPT_STORE_PASSWORD")
-                keyAlias System.getenv("SLIPT_KEY_ALIAS")
-                keyPassword System.getenv("SLIPT_KEY_PASSWORD")
-            }
-        }`;
+            const releaseSigningBlock = [
+              "        release {",
+              "            def releaseStoreFile = System.getenv(\"SLIPT_STORE_FILE\")",
+              "            if (releaseStoreFile != null && !releaseStoreFile.isEmpty()) {",
+              "                storeFile file(releaseStoreFile)",
+              "                storePassword System.getenv(\"SLIPT_STORE_PASSWORD\")",
+              "                keyAlias System.getenv(\"SLIPT_KEY_ALIAS\")",
+              "                keyPassword System.getenv(\"SLIPT_KEY_PASSWORD\")",
+              "            }",
+              "        }"
+            ].join("\n");
 
-            const signingAnchor = /(signingConfigs\s*\{\s*debug\s*\{[\s\S]*?\}\s*)(\})/;
+            const signingAnchor = /(signingConfigs\s*\{\s*debug\s*\{[\s\S]*?\}\s*\n)(\s*\})/;
             if (!signingAnchor.test(gradle)) {
               throw new Error("Could not locate signingConfigs.debug block in android/app/build.gradle");
             }
-            gradle = gradle.replace(signingAnchor, `$1${releaseSigningBlock}\n    $2`);
+            gradle = gradle.replace(signingAnchor, `$1${releaseSigningBlock}\n$2`);
 
-            const releaseTypeSigning = /(release\s*\{[\s\S]*?)signingConfig\s+signingConfigs\.debug/;
+            const releaseTypeSigning = /(buildTypes\s*\{[\s\S]*?\n\s{8}release\s*\{[\s\S]*?)signingConfig\s+signingConfigs\.debug/;
             if (!releaseTypeSigning.test(gradle)) {
               throw new Error("Could not locate buildTypes.release signingConfig in android/app/build.gradle");
             }
