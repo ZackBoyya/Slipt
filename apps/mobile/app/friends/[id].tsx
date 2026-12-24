@@ -18,6 +18,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -38,6 +39,10 @@ import {
   uploadReceiptBase64,
   uploadReceiptToTarget,
 } from "../../src/api/client";
+import {
+  ReceiptProofModal,
+  ReceiptProofPayload,
+} from "../../src/components/ReceiptProofModal";
 import { useAppTheme } from "../../src/theme/ThemeContext";
 import {
   centsToMyrInput,
@@ -45,6 +50,7 @@ import {
   formatShortDate,
   parseMyrInputToCents,
 } from "../../src/utils/currency";
+import { formatFriendSummaryText } from "../../src/utils/summary";
 
 type FilterMode = "all" | "unsettled" | "settled";
 
@@ -93,6 +99,8 @@ export default function FriendLedgerScreen() {
     null
   );
   const [settling, setSettling] = useState(false);
+  const [selectedProof, setSelectedProof] =
+    useState<ReceiptProofPayload | null>(null);
 
   const loadLedger = useCallback(
     async (isRefresh = false) => {
@@ -148,6 +156,15 @@ export default function FriendLedgerScreen() {
     }
     return items;
   }, [items, filterMode]);
+
+  const unsettledItems = useMemo(
+    () => items.filter((item) => item.status !== "settled"),
+    [items]
+  );
+
+  const allUnsettledSelected =
+    unsettledItems.length > 0 &&
+    unsettledItems.every((item) => selectedIds.has(item.id));
 
   const selectedItems = useMemo(
     () => items.filter((item) => selectedIds.has(item.id)),
@@ -514,6 +531,33 @@ export default function FriendLedgerScreen() {
     (Array.isArray(params.name) ? params.name[0] : params.name) ||
     "Friend Ledger";
 
+  function handleToggleSelectAll() {
+    if (allUnsettledSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(unsettledItems.map((item) => item.id)));
+    }
+  }
+
+  async function handleShareSummary() {
+    try {
+      const message = formatFriendSummaryText(
+        displayName,
+        items,
+        defaultCurrency
+      );
+      await Share.share({
+        title: `Slipt Summary — ${displayName}`,
+        message,
+      });
+    } catch (err) {
+      Alert.alert(
+        "Could not share summary",
+        err instanceof Error ? err.message : "Unable to open share sheet"
+      );
+    }
+  }
+
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
       <Stack.Screen
@@ -583,60 +627,120 @@ export default function FriendLedgerScreen() {
                 Tap open or partial items below to settle together with a
                 receipt.
               </Text>
-              <Pressable
-                style={[
-                  styles.addItemBtn,
-                  { backgroundColor: colors.heroBtnBg },
-                ]}
-                onPress={openAddItemModal}
-              >
-                <Ionicons
-                  name="add-circle-outline"
-                  size={18}
-                  color={colors.heroBtnText}
-                />
-                <Text
+              <View style={styles.heroActionsRow}>
+                <Pressable
                   style={[
-                    styles.addItemBtnText,
-                    { color: colors.heroBtnText },
+                    styles.heroActionBtn,
+                    { backgroundColor: colors.heroBtnBg },
                   ]}
+                  onPress={openAddItemModal}
                 >
-                  Add Borrowed Item
-                </Text>
-              </Pressable>
+                  <Ionicons
+                    name="add-circle-outline"
+                    size={18}
+                    color={colors.heroBtnText}
+                  />
+                  <Text
+                    style={[
+                      styles.heroActionBtnText,
+                      { color: colors.heroBtnText },
+                    ]}
+                  >
+                    Add Item
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={[
+                    styles.heroSecondaryBtn,
+                    { borderColor: colors.heroDivider },
+                  ]}
+                  onPress={() => void handleShareSummary()}
+                >
+                  <Ionicons
+                    name="share-social-outline"
+                    size={17}
+                    color={colors.heroText}
+                  />
+                  <Text
+                    style={[
+                      styles.heroSecondaryBtnText,
+                      { color: colors.heroText },
+                    ]}
+                  >
+                    Share Summary
+                  </Text>
+                </Pressable>
+              </View>
             </View>
 
-            <View style={styles.filterRow}>
-              {(["all", "unsettled", "settled"] as FilterMode[]).map((mode) => {
-                const active = filterMode === mode;
-                return (
-                  <Pressable
-                    key={mode}
+            <View style={styles.filterHeaderRow}>
+              <View style={styles.filterRow}>
+                {(["all", "unsettled", "settled"] as FilterMode[]).map(
+                  (mode) => {
+                    const active = filterMode === mode;
+                    return (
+                      <Pressable
+                        key={mode}
+                        style={[
+                          styles.filterPill,
+                          {
+                            backgroundColor: active
+                              ? colors.primary
+                              : colors.cardAlt,
+                          },
+                        ]}
+                        onPress={() => setFilterMode(mode)}
+                      >
+                        <Text
+                          style={[
+                            styles.filterPillText,
+                            { color: active ? "#FFFFFF" : colors.textMuted },
+                          ]}
+                        >
+                          {mode === "all"
+                            ? "All"
+                            : mode === "unsettled"
+                              ? "Unsettled"
+                              : "Settled"}
+                        </Text>
+                      </Pressable>
+                    );
+                  }
+                )}
+              </View>
+
+              {unsettledItems.length > 0 ? (
+                <Pressable
+                  style={[
+                    styles.selectAllPill,
+                    {
+                      backgroundColor: allUnsettledSelected
+                        ? colors.primarySoft
+                        : colors.card,
+                      borderColor: allUnsettledSelected
+                        ? colors.primary
+                        : colors.border,
+                    },
+                  ]}
+                  onPress={handleToggleSelectAll}
+                >
+                  <Ionicons
+                    name={
+                      allUnsettledSelected ? "close-outline" : "checkbox-outline"
+                    }
+                    size={15}
+                    color={colors.primaryText}
+                  />
+                  <Text
                     style={[
-                      styles.filterPill,
-                      {
-                        backgroundColor: active
-                          ? colors.primary
-                          : colors.cardAlt,
-                      },
+                      styles.selectAllText,
+                      { color: colors.primaryText },
                     ]}
-                    onPress={() => setFilterMode(mode)}
                   >
-                    <Text
-                      style={[
-                        styles.filterPillText,
-                        { color: active ? "#FFFFFF" : colors.textMuted },
-                      ]}
-                    >
-                      {mode === "all"
-                        ? "All"
-                        : mode === "unsettled"
-                          ? "Unsettled"
-                          : "Settled"}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                    {allUnsettledSelected ? "Clear" : "Select All"}
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
 
             {error ? (
@@ -787,6 +891,60 @@ export default function FriendLedgerScreen() {
                       </Pressable>
                     </View>
                   </View>
+
+                  {item.receipts.length > 0 ? (
+                    <View
+                      style={[
+                        styles.receiptRow,
+                        { borderTopColor: colors.border },
+                      ]}
+                    >
+                      {item.receipts.map((proof) => (
+                        <Pressable
+                          key={`${proof.settlement_id}-${proof.receipt_id ?? "none"}`}
+                          style={[
+                            styles.receiptChip,
+                            {
+                              backgroundColor: colors.primarySoft,
+                              borderColor: colors.primaryBorder,
+                            },
+                          ]}
+                          onPress={() =>
+                            setSelectedProof({
+                              itemTitle: item.title,
+                              friendName: displayName,
+                              currency: item.currency,
+                              receipt: proof,
+                            })
+                          }
+                        >
+                          <Ionicons
+                            name={
+                              proof.receipt_id
+                                ? "document-attach-outline"
+                                : "cash-outline"
+                            }
+                            size={13}
+                            color={colors.primaryText}
+                          />
+                          <Text
+                            style={[
+                              styles.receiptChipText,
+                              { color: colors.primaryText },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {proof.original_filename
+                              ? `Receipt: ${proof.original_filename}`
+                              : `Paid ${formatMyrFromCents(
+                                  proof.allocated_cents,
+                                  item.currency
+                                )}`}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : null}
                 </View>
               </View>
             </Pressable>
@@ -1279,6 +1437,11 @@ export default function FriendLedgerScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <ReceiptProofModal
+        payload={selectedProof}
+        onClose={() => setSelectedProof(null)}
+      />
     </View>
   );
 }
@@ -1303,24 +1466,78 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   summaryMeta: { fontSize: 13, marginTop: 6 },
-  addItemBtn: {
+  heroActionsRow: {
+    flexDirection: "row",
+    gap: 10,
     marginTop: 14,
+  },
+  heroActionBtn: {
+    flex: 1,
     borderRadius: 10,
     paddingVertical: 10,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
   },
-  addItemBtnText: { fontWeight: "700", fontSize: 14 },
-  filterRow: { flexDirection: "row", gap: 8, marginBottom: 10 },
+  heroActionBtnText: { fontWeight: "700", fontSize: 13 },
+  heroSecondaryBtn: {
+    flex: 1,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: "rgba(255,255,255,0.08)",
+  },
+  heroSecondaryBtnText: { fontWeight: "700", fontSize: 13 },
+  filterHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 10,
+  },
+  filterRow: { flexDirection: "row", gap: 6, flexWrap: "wrap", flex: 1 },
   filterPill: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 999,
   },
-  filterPillText: { fontSize: 13, fontWeight: "600" },
+  filterPillText: { fontSize: 12, fontWeight: "600" },
+  selectAllPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  selectAllText: { fontSize: 12, fontWeight: "700" },
+  receiptRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+  },
+  receiptChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    maxWidth: "100%",
+  },
+  receiptChipText: { fontSize: 11, fontWeight: "600" },
   errorBanner: {
     flexDirection: "row",
     alignItems: "center",

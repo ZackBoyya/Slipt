@@ -7,7 +7,6 @@ import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   Modal,
   Platform,
   Pressable,
@@ -18,16 +17,13 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { DebtItem, LinkedReceipt, listItems } from "../../src/api/client";
+import { DebtItem, listItems } from "../../src/api/client";
+import {
+  ReceiptProofModal,
+  ReceiptProofPayload,
+} from "../../src/components/ReceiptProofModal";
 import { useAppTheme } from "../../src/theme/ThemeContext";
 import { formatMyrFromCents, formatShortDate } from "../../src/utils/currency";
-
-interface ViewerPayload {
-  itemTitle: string;
-  friendName: string;
-  currency: string;
-  receipt: LinkedReceipt;
-}
 
 type DateFilterPreset =
   | "all"
@@ -87,11 +83,8 @@ export default function HistoryScreen() {
   const [toDate, setToDate] = useState<Date | null>(null);
   const [activePicker, setActivePicker] = useState<"from" | "to" | null>(null);
 
-  const [selectedReceipt, setSelectedReceipt] = useState<ViewerPayload | null>(
-    null
-  );
-  const [imageLoading, setImageLoading] = useState(false);
-  const [imageError, setImageError] = useState(false);
+  const [selectedReceipt, setSelectedReceipt] =
+    useState<ReceiptProofPayload | null>(null);
 
   const loadSettledItems = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
@@ -214,9 +207,7 @@ export default function HistoryScreen() {
     }
   }
 
-  function openProofModal(payload: ViewerPayload) {
-    setImageError(false);
-    setImageLoading(Boolean(payload.receipt.preview_url));
+  function openProofModal(payload: ReceiptProofPayload) {
     setSelectedReceipt(payload);
   }
 
@@ -653,143 +644,10 @@ export default function HistoryScreen() {
         </Modal>
       ) : null}
 
-      {/* Settlement Proof Modal */}
-      <Modal
-        visible={selectedReceipt !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setSelectedReceipt(null)}
-      >
-        <View
-          style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
-        >
-          <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
-            <View
-              style={[styles.modalHeader, { borderBottomColor: colors.border }]}
-            >
-              <Text style={[styles.modalTitle, { color: colors.text }]}>
-                Settlement Proof
-              </Text>
-              <Pressable onPress={() => setSelectedReceipt(null)}>
-                <Ionicons name="close" size={24} color={colors.textMuted} />
-              </Pressable>
-            </View>
-
-            {selectedReceipt ? (
-              <ScrollView contentContainerStyle={styles.modalBody}>
-                <Text style={[styles.proofTitle, { color: colors.text }]}>
-                  {selectedReceipt.itemTitle}
-                </Text>
-                <Text
-                  style={[styles.proofSubtitle, { color: colors.textMuted }]}
-                >
-                  {selectedReceipt.friendName} ·{" "}
-                  {formatMyrFromCents(
-                    selectedReceipt.receipt.allocated_cents,
-                    selectedReceipt.currency
-                  )}{" "}
-                  · {formatShortDate(selectedReceipt.receipt.settled_at)}
-                </Text>
-
-                {selectedReceipt.receipt.preview_url && !imageError ? (
-                  <View
-                    style={[
-                      styles.imageFrame,
-                      { backgroundColor: colors.cardAlt },
-                    ]}
-                  >
-                    <Image
-                      source={{ uri: selectedReceipt.receipt.preview_url }}
-                      style={styles.receiptImage}
-                      resizeMode="contain"
-                      onLoadStart={() => {
-                        setImageLoading(true);
-                        setImageError(false);
-                      }}
-                      onLoadEnd={() => setImageLoading(false)}
-                      onError={() => {
-                        setImageLoading(false);
-                        setImageError(true);
-                      }}
-                    />
-                    {imageLoading ? (
-                      <View style={styles.imageLoadingOverlay}>
-                        <ActivityIndicator
-                          size="large"
-                          color={colors.primary}
-                        />
-                        <Text
-                          style={[
-                            styles.loadingHint,
-                            { color: colors.textMuted },
-                          ]}
-                        >
-                          Loading receipt...
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-                ) : (
-                  <View
-                    style={[
-                      styles.noImageBox,
-                      {
-                        backgroundColor: colors.cardAlt,
-                        borderColor: colors.border,
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={
-                        imageError ? "cloud-offline-outline" : "image-outline"
-                      }
-                      size={32}
-                      color={colors.textSubtle}
-                    />
-                    <Text
-                      style={[styles.noImageText, { color: colors.textMuted }]}
-                    >
-                      {imageError
-                        ? "Receipt image could not be loaded. Settlements recorded before the latest upload fix may not have the image file in storage."
-                        : "No receipt image attached to this settlement."}
-                    </Text>
-                  </View>
-                )}
-
-                {selectedReceipt.receipt.receipt_id ? (
-                  <View
-                    style={[
-                      styles.metaBox,
-                      {
-                        backgroundColor: colors.cardAlt,
-                        borderColor: colors.border,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[styles.metaLabel, { color: colors.textMuted }]}
-                    >
-                      Filename
-                    </Text>
-                    <Text style={[styles.metaValue, { color: colors.text }]}>
-                      {selectedReceipt.receipt.original_filename || "—"}
-                    </Text>
-
-                    <Text
-                      style={[styles.metaLabel, { color: colors.textMuted }]}
-                    >
-                      File Type
-                    </Text>
-                    <Text style={[styles.metaValue, { color: colors.text }]}>
-                      {selectedReceipt.receipt.mime_type || "—"}
-                    </Text>
-                  </View>
-                ) : null}
-              </ScrollView>
-            ) : null}
-          </View>
-        </View>
-      </Modal>
+      <ReceiptProofModal
+        payload={selectedReceipt}
+        onClose={() => setSelectedReceipt(null)}
+      />
     </View>
   );
 }
@@ -940,16 +798,6 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { fontSize: 16, fontWeight: "700" },
   emptyText: { fontSize: 14, textAlign: "center" },
-  modalBackdrop: {
-    flex: 1,
-    justifyContent: "center",
-    padding: 18,
-  },
-  modalCard: {
-    borderRadius: 18,
-    maxHeight: "86%",
-    overflow: "hidden",
-  },
   modalHeader: {
     flexDirection: "row",
     alignItems: "center",
@@ -959,47 +807,4 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   modalTitle: { fontSize: 17, fontWeight: "800" },
-  modalBody: { padding: 18, gap: 10 },
-  proofTitle: { fontSize: 17, fontWeight: "700" },
-  proofSubtitle: { fontSize: 13 },
-  imageFrame: {
-    borderRadius: 12,
-    overflow: "hidden",
-    height: 300,
-    marginTop: 6,
-    position: "relative",
-  },
-  receiptImage: { width: "100%", height: "100%" },
-  imageLoadingOverlay: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  loadingHint: { fontSize: 13, fontWeight: "600" },
-  noImageBox: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 24,
-    alignItems: "center",
-    gap: 8,
-  },
-  noImageText: { fontSize: 13, textAlign: "center", lineHeight: 19 },
-  metaBox: {
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    gap: 2,
-  },
-  metaLabel: {
-    fontSize: 11,
-    fontWeight: "700",
-    marginTop: 6,
-    textTransform: "uppercase",
-  },
-  metaValue: { fontSize: 13, fontWeight: "500" },
 });
