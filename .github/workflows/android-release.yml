@@ -1,0 +1,218 @@
+name: Android Release APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to create or update (e.g. v1.0.0)"
+        required: false
+        default: "v1.0.0"
+        type: string
+      publish_release:
+        description: "Publish APK to GitHub Releases"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL || 'https://slipt-api.onrender.com' }}
+
+    steps:
+      - name: Free runner disk space for Android NDK/CMake
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag and APK filename
+        id: meta
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="${{ inputs.release_tag || 'v1.0.0' }}"
+          fi
+          APK_NAME="Slipt-${TAG}.apk"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Setup Java (JDK 17 & JDK 21)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: |
+            17
+            21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses > /dev/null || true
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install mobile dependencies
+        working-directory: apps/mobile
+        run: npm ci
+
+      - name: Generate native Android project (Expo Prebuild)
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Configure release signing keystore and Gradle properties
+        working-directory: apps/mobile
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
+            echo "Using repository secret Android release keystore"
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 -d > android/app/slipt-release.keystore
+            echo "SLIPT_STORE_FILE=slipt-release.keystore" >> "$GITHUB_ENV"
+            echo "SLIPT_STORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "SLIPT_KEY_ALIAS=${ANDROID_KEY_ALIAS}" >> "$GITHUB_ENV"
+            echo "SLIPT_KEY_PASSWORD=${ANDROID_KEY_PASSWORD}" >> "$GITHUB_ENV"
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret found; generating release keystore for this build"
+            STORE_PW="$(openssl rand -hex 16)"
+            echo "::add-mask::${STORE_PW}"
+            keytool -genkeypair -v \
+              -storetype PKCS12 \
+              -keystore android/app/slipt-release.keystore \
+              -alias slipt-release \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 9125 \
+              -storepass "${STORE_PW}" \
+              -keypass "${STORE_PW}" \
+              -dname "CN=Slipt, OU=Mobile, O=Zerf, C=MY"
+            echo "SLIPT_STORE_FILE=slipt-release.keystore" >> "$GITHUB_ENV"
+            echo "SLIPT_STORE_PASSWORD=${STORE_PW}" >> "$GITHUB_ENV"
+            echo "SLIPT_KEY_ALIAS=slipt-release" >> "$GITHUB_ENV"
+            echo "SLIPT_KEY_PASSWORD=${STORE_PW}" >> "$GITHUB_ENV"
+          fi
+
+          echo "sdk.dir=${ANDROID_HOME}" > android/local.properties
+
+          node -e '
+            const fs = require("fs");
+
+            const propsPath = "android/gradle.properties";
+            let props = fs.readFileSync(propsPath, "utf8");
+            if (/^org\.gradle\.jvmargs=.*/m.test(props)) {
+              props = props.replace(/^org\.gradle\.jvmargs=.*/m, "org.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m");
+            } else {
+              props += "\norg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m\n";
+            }
+            if (/^reactNativeArchitectures=.*/m.test(props)) {
+              props = props.replace(/^reactNativeArchitectures=.*/m, "reactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64");
+            } else {
+              props += "\nreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64\n";
+            }
+            fs.writeFileSync(propsPath, props, "utf8");
+
+            const gradlePath = "android/app/build.gradle";
+            let gradle = fs.readFileSync(gradlePath, "utf8");
+
+            const releaseSigningBlock = `        release {
+            def releaseStoreFile = System.getenv("SLIPT_STORE_FILE")
+            if (releaseStoreFile != null && !releaseStoreFile.isEmpty()) {
+                storeFile file(releaseStoreFile)
+                storePassword System.getenv("SLIPT_STORE_PASSWORD")
+                keyAlias System.getenv("SLIPT_KEY_ALIAS")
+                keyPassword System.getenv("SLIPT_KEY_PASSWORD")
+            }
+        }`;
+
+            const signingAnchor = /(signingConfigs\s*\{\s*debug\s*\{[\s\S]*?\}\s*)(\})/;
+            if (!signingAnchor.test(gradle)) {
+              throw new Error("Could not locate signingConfigs.debug block in android/app/build.gradle");
+            }
+            gradle = gradle.replace(signingAnchor, `$1${releaseSigningBlock}\n    $2`);
+
+            const releaseTypeSigning = /(release\s*\{[\s\S]*?)signingConfig\s+signingConfigs\.debug/;
+            if (!releaseTypeSigning.test(gradle)) {
+              throw new Error("Could not locate buildTypes.release signingConfig in android/app/build.gradle");
+            }
+            gradle = gradle.replace(releaseTypeSigning, "$1signingConfig signingConfigs.release");
+
+            fs.writeFileSync(gradlePath, gradle, "utf8");
+            console.log("Updated android/gradle.properties and android/app/build.gradle for release signing.");
+          '
+
+      - name: Build standalone release APK
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Verify and checksum release APK
+        id: apk
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          APK_NAME="${{ steps.meta.outputs.apk_name }}"
+          cp android/app/build/outputs/apk/release/app-release.apk "${APK_NAME}"
+          CHECKSUM_LINE="$(sha256sum "${APK_NAME}" | tee "${APK_NAME}.sha256")"
+          echo "sha256=${CHECKSUM_LINE}" >> "$GITHUB_OUTPUT"
+          ls -lh "${APK_NAME}"
+
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -n 1 || true)"
+          if [ -n "${APKSIGNER}" ]; then
+            "${APKSIGNER}" verify --verbose "${APK_NAME}"
+          else
+            echo "apksigner not found in ANDROID_HOME/build-tools; skipping apksigner verify"
+          fi
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.apk_name }}
+          path: apps/mobile/${{ steps.meta.outputs.apk_name }}
+
+      - name: Publish APK to GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Slipt ${{ steps.meta.outputs.tag }} — Debt & Receipt Tracker
+          generate_release_notes: true
+          files: |
+            apps/mobile/${{ steps.meta.outputs.apk_name }}
+            apps/mobile/${{ steps.meta.outputs.apk_name }}.sha256
+          body: |
+            Standalone signed Android release APK for **Slipt: Debt & Receipt Tracker** (`com.zerf.slipt`).
+
+            ### Install on Android
+            1. Download **`${{ steps.meta.outputs.apk_name }}`** from the Assets section below.
+            2. Open the downloaded file on your Android device (allow *"Install unknown apps"* if prompted).
+            3. Sign in or create an account — connects directly to the live Slipt cloud API.
+
+            ### Integrity Check (SHA-256)
+            ```text
+            ${{ steps.apk.outputs.sha256 }}
+            ```

@@ -4,6 +4,7 @@
   <p><strong>Slipt: Debt &amp; Receipt Tracker</strong> — <em>"Track what you borrowed. Check it off with proof."</em></p>
   <p>
     <img src="https://img.shields.io/badge/version-1.0.0-0F766E?style=flat-square" alt="Version 1.0.0" />
+    <a href="https://github.com/ZackBoyya/Slipt/releases/latest"><img src="https://img.shields.io/github/v/release/ZackBoyya/Slipt?label=download%20APK&color=059669&style=flat-square&logo=android&logoColor=white" alt="Download Latest APK" /></a>
     <img src="https://img.shields.io/badge/android-com.zerf.slipt-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android com.zerf.slipt" />
     <img src="https://img.shields.io/badge/expo-SDK%2058-000020?style=flat-square&logo=expo&logoColor=white" alt="Expo SDK 58" />
     <img src="https://img.shields.io/badge/API%20CI-GitHub%20Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white" alt="API CI" />
@@ -37,22 +38,30 @@
 
 ---
 
-## Install on Android (EAS Build)
+## Install on Android
 
-Build a standalone installable `.apk` or Play Store `.aab` for package `com.zerf.slipt` using the preconfigured [eas.json](apps/mobile/eas.json) profiles:
+### Download Prebuilt `.apk` (GitHub Releases)
+1. Open the [**Latest GitHub Release**](https://github.com/ZackBoyya/Slipt/releases/latest).
+2. Download **`Slipt-v1.0.0.apk`** (and optional `.sha256` checksum) from **Assets**.
+3. Open the `.apk` on your Android phone (allow *"Install unknown apps"* if prompted) and sign in.
+
+### Automated Release Builds (GitHub Actions / EAS Build)
+Pushing any `v*` tag (e.g. `git tag v1.0.1 && git push origin v1.0.1`) automatically builds a signed standalone Android `.apk` via [android-release.yml](.github/workflows/android-release.yml) and attaches it to GitHub Releases.
+
+For Play Store `.aab` bundles or EAS cloud builds using [eas.json](apps/mobile/eas.json):
 
 ```bash
 cd apps/mobile
 npm ci
 
-# Installable standalone APK (sideload on Android)
+# Installable standalone APK via EAS
 npx eas-cli build --platform android --profile preview
 
-# Play Store App Bundle (.aab)
+# Play Store App Bundle (.aab) via EAS
 npx eas-cli build --platform android --profile production
 ```
 
-Both profiles point to the live production API (`https://slipt-api.onrender.com`).
+Both release pipelines target the live production API (`https://slipt-api.onrender.com`).
 
 ---
 
@@ -97,7 +106,8 @@ Both profiles point to the live production API (`https://slipt-api.onrender.com`
 .
 ├── .github/workflows/
 │   ├── api-ci.yml          # PG 17, typecheck, migrate (x2), unit & integration tests, Docker Buildx
-│   └── mobile-ci.yml       # tsc --noEmit, eslint, unit tests
+│   ├── mobile-ci.yml       # tsc --noEmit, eslint, unit tests
+│   └── android-release.yml # Signed Android release APK build & GitHub Release publisher
 ├── docs/screenshots/       # v1.0 release screenshots
 ├── infra/
 │   └── compose.yaml        # Local PostgreSQL 17, MinIO (9000/9001), API (4000)

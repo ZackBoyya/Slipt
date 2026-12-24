@@ -9,3 +9,10 @@ coverage/
 .env.local
 .env.*.local
 !.env.example
+apps/mobile/android/
+apps/mobile/ios/
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
